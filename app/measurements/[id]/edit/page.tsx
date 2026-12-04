@@ -49,11 +49,12 @@ export default async function EditMeasurementPage({ params }: { params: Promise<
       price: br(it.unitPrice),
       date: iso(it.executionDate ?? knownDate.get(it.revisionId!) ?? null),
       assignee: it.assigneeName ?? "",
+      clientRef: it.clientMeasurementNumber ?? "",
     }));
   const assignees = await loadAssigneeSuggestions(user.organizationId);
   const initialOthers = m.items
     .filter((it) => it.kind === "OTHER")
-    .map((it) => ({ description: it.description, qty: br(it.quantity), unit: it.unit ?? "", price: br(it.unitPrice) }));
+    .map((it) => ({ description: it.description, qty: br(it.quantity), unit: it.unit ?? "", price: br(it.unitPrice), clientRef: it.clientMeasurementNumber ?? "" }));
 
   return (
     <div className="space-y-6">

@@ -158,6 +158,9 @@ export default async function MeasurementDocumentsPage({
                     {r.measurements.map((m) => (
                       <Link key={m.id} href={`/measurements/${m.id}`} className="block text-accent hover:underline">
                         {m.code} ({formatPercent(m.percent)}){m.paid ? " · pago" : ""}
+                        {m.clientRefs.length ? (
+                          <span className="block font-mono text-[11px] text-ink-soft">{m.clientRefs.join(", ")}</span>
+                        ) : null}
                       </Link>
                     ))}
                   </td>

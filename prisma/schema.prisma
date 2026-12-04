@@ -1600,6 +1600,9 @@ model MeasurementItem {
   /// Projetista/pessoa a quem estas folhas são atribuídas (repasse interno;
   /// não sai no BM do contratante). Texto livre: pode ser gente de fora.
   assigneeName   String?
+  /// Nº do BM do contratante que pagou esta linha (ex.: FL-PL-ME-7885-11/2026).
+  /// A IDG paga um BM nosso em várias medições dela, por projeto.
+  clientMeasurementNumber String?
   /// A1 equivalente das folhas medidas na linha (formato × sheetCount).
   /// Itens "outros": a quantidade do serviço.
   quantity       Decimal      @db.Decimal(14, 4)

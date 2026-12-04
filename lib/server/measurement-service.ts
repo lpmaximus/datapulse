@@ -72,7 +72,15 @@ export interface MeasurableRevision {
   /** Projetista sugerido para a linha: quem fez o documento (responsável; senão, quem enviou a revisão ao pacote). Nunca o especialista de análise. */
   defaultAssignee: string | null;
   /** BMs ativos em que a revisão está (código + fatia + situação do pagamento). */
-  measurements: { id: string; code: string; percent: number; status: MeasurementStatus; paid: boolean }[];
+  measurements: {
+    id: string;
+    code: string;
+    percent: number;
+    status: MeasurementStatus;
+    paid: boolean;
+    /** Nºs dos BMs do contratante em que as linhas foram pagas. */
+    clientRefs: string[];
+  }[];
 }
 
 /**
@@ -126,6 +134,7 @@ export async function loadMeasurableRevisions(
               percent: true,
               sheetCount: true,
               documentSheetCount: true,
+              clientMeasurementNumber: true,
               measurement: {
                 select: {
                   id: true,
@@ -165,8 +174,10 @@ export async function loadMeasurableRevisions(
         if (!isActiveMeasurement(m.status as MeasurementStatus)) continue;
         const share = lineShare(toNumber(it.percent) ?? 0, it.sheetCount, it.documentSheetCount);
         const prev = perBm.get(m.id);
+        const ref = it.clientMeasurementNumber;
         if (prev) {
           prev.percent = round2(prev.percent + share);
+          if (ref && !prev.clientRefs.includes(ref)) prev.clientRefs.push(ref);
           continue;
         }
         const total = round2(m.items.reduce((a, i) => a + (toNumber(i.amount) ?? 0), 0));
@@ -182,6 +193,7 @@ export async function loadMeasurableRevisions(
           percent: round2(share),
           status: m.status as MeasurementStatus,
           paid: pay.state === "PAID",
+          clientRefs: ref ? [ref] : [],
         });
       }
       const measured = measuredPercentByRevision(lines, opts.excludeMeasurementId).get(r.id) ?? 0;
@@ -342,6 +354,8 @@ export interface MeasurementDetail {
     /** Folhas do documento inteiro (nulo em "outros"). */
     documentSheetCount: number | null;
     assigneeName: string | null;
+    /** Nº do BM do contratante que pagou a linha. */
+    clientMeasurementNumber: string | null;
     quantity: number;
     unit: string | null;
     percent: number;
@@ -399,6 +413,7 @@ export async function loadMeasurement(organizationId: string, id: string): Promi
           sheetCount: true,
           documentSheetCount: true,
           assigneeName: true,
+          clientMeasurementNumber: true,
           quantity: true,
           unit: true,
           percent: true,
@@ -429,6 +444,7 @@ export async function loadMeasurement(organizationId: string, id: string): Promi
     sheetCount: i.sheetCount,
     documentSheetCount: i.documentSheetCount,
     assigneeName: i.assigneeName,
+    clientMeasurementNumber: i.clientMeasurementNumber,
     quantity: toNumber(i.quantity) ?? 0,
     unit: i.unit,
     percent: toNumber(i.percent) ?? 0,

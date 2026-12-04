@@ -49,6 +49,8 @@ export interface FormatLine {
   date: string;
   /** Projetista/pessoa a quem as folhas vão. */
   assignee: string;
+  /** Nº do BM do contratante que pagou a linha (preenchido no detalhe do BM). */
+  clientRef?: string;
 }
 
 export interface OtherDraft {
@@ -56,6 +58,7 @@ export interface OtherDraft {
   qty: string;
   unit: string;
   price: string;
+  clientRef?: string;
 }
 
 const small = inputClass + " py-1 text-sm";
@@ -569,6 +572,7 @@ export function MeasurementForm({
                               placeholder="Quem fez"
                               className={small}
                             />
+                            <input type="hidden" name="lineClientRef" value={l.clientRef ?? ""} />
                           </td>
                           <td className="px-3 py-1.5 text-right align-top tabular-nums">
                             {value != null ? formatBRL(value) : ""}
@@ -622,6 +626,7 @@ export function MeasurementForm({
           <div className="space-y-2">
             {others.map((o, i) => (
               <div key={i} className="grid grid-cols-[1fr_90px_70px_120px_110px_32px] items-center gap-2">
+                <input type="hidden" name="otherClientRef" value={o.clientRef ?? ""} />
                 <input
                   name="otherDescription"
                   value={o.description}

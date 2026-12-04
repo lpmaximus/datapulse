@@ -65,3 +65,23 @@ export function ConfirmSubmit({
     </button>
   );
 }
+
+/**
+ * Caixa que marca/desmarca todas as caixas `name="itemId"` do mesmo grupo
+ * (`data-group`) no formulário; sem `group`, todas as linhas.
+ */
+export function CheckAll({ group, label }: { group?: string; label: string }) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      title={label}
+      onChange={(e) => {
+        const form = e.currentTarget.form;
+        if (!form) return;
+        const sel = group ? `input[name="itemId"][data-group="${group}"]` : 'input[name="itemId"]';
+        form.querySelectorAll<HTMLInputElement>(sel).forEach((c) => (c.checked = e.currentTarget.checked));
+      }}
+    />
+  );
+}

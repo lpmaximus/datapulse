@@ -49,6 +49,12 @@ function optDate(fd: FormData, key: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Nº do BM do contratante: sem espaços nas pontas, maiúsculo; vazio = nulo. */
+function normalizeClientRef(v: unknown): string | null {
+  const s = String(v ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+  return s ? s.slice(0, 80) : null;
+}
+
 function fail(error: string): MeasurementFormState {
   return { error, at: Date.now() };
 }
@@ -73,6 +79,7 @@ type ItemDraft = {
   sheetCount: number;
   documentSheetCount: number | null;
   assigneeName: string | null;
+  clientMeasurementNumber: string | null;
   quantity: number;
   unit: string | null;
   percent: number;
@@ -103,6 +110,7 @@ async function readItems(
   const priceIn = col("linePrice");
   const dateIn = col("lineDate");
   const assigneeIn = col("lineAssignee");
+  const clientRefIn = col("lineClientRef");
 
   const pool = await loadMeasurableRevisions(organizationId, { clientId, excludeMeasurementId: measurementId });
   const byId = new Map(pool.map((r) => [r.revisionId, r]));
@@ -169,6 +177,7 @@ async function readItems(
       sheetCount: sheets.value,
       documentSheetCount: r.sheetCount,
       assigneeName: normalizeAssignee(assigneeIn[i]),
+      clientMeasurementNumber: normalizeClientRef(clientRefIn[i]),
       quantity: qty,
       unit: "A1",
       percent: pct.value,
@@ -182,6 +191,7 @@ async function readItems(
   const qtys = fd.getAll("otherQty").map(String);
   const units = fd.getAll("otherUnit").map(String);
   const prices = fd.getAll("otherPrice").map(String);
+  const otherRefs = fd.getAll("otherClientRef").map(String);
   for (let i = 0; i < descs.length; i++) {
     const description = descs[i].trim();
     if (!description) continue;
@@ -203,6 +213,7 @@ async function readItems(
       sheetCount: 1,
       documentSheetCount: null,
       assigneeName: null,
+      clientMeasurementNumber: normalizeClientRef(otherRefs[i]),
       quantity: qty,
       unit: units[i]?.trim() || null,
       percent: 100,
@@ -472,6 +483,7 @@ export async function reviseMeasurement(fd: FormData): Promise<void> {
             sheetCount: i.sheetCount,
             documentSheetCount: i.documentSheetCount,
             assigneeName: i.assigneeName,
+            clientMeasurementNumber: i.clientMeasurementNumber,
             quantity: i.quantity,
             unit: i.unit,
             percent: i.percent,
@@ -591,4 +603,24 @@ export async function setRevisionBillable(fd: FormData): Promise<void> {
   });
   revalidateAll();
   redirect(returnTo);
+}
+
+/**
+ * Grava o nº do BM do contratante nas linhas marcadas (vazio limpa). A IDG
+ * paga um BM nosso em várias medições dela, por projeto: cada linha guarda
+ * em qual foi paga. Vale em qualquer situação do BM.
+ */
+export async function setClientMeasurementNumber(fd: FormData): Promise<void> {
+  const me = await requireRole([...ROLES]);
+  const id = str(fd, "measurementId");
+  const m = await loadOwned(me.organizationId, id);
+  if (!m) back(id, "BM não encontrado.");
+  const itemIds = fd.getAll("itemId").map(String).filter(Boolean);
+  if (!itemIds.length) back(id, "Marque as linhas que recebem o nº do BM do contratante.");
+  await prisma.measurementItem.updateMany({
+    where: { id: { in: itemIds }, measurementId: id },
+    data: { clientMeasurementNumber: normalizeClientRef(fd.get("clientMeasurementNumber")) },
+  });
+  revalidateAll(id);
+  back(id);
 }

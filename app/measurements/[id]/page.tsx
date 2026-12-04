@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/authz";
 import { Button, Card, Field, SectionTitle, inputClass } from "@/components/ui";
-import { ConfirmSubmit, MeasurementStatusChip, PaymentStateText } from "@/components/measurement-ui";
+import { CheckAll, ConfirmSubmit, MeasurementStatusChip, PaymentStateText } from "@/components/measurement-ui";
 import { formatA1 } from "@/lib/documents";
 import { formatDate } from "@/lib/format";
 import {
@@ -22,6 +22,7 @@ import {
   reopenMeasurement,
   reviseMeasurement,
   sendMeasurement,
+  setClientMeasurementNumber,
 } from "@/app/actions/measurements";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +74,18 @@ export default async function MeasurementPage({
   let seq = 0;
   const byAssignee = assigneeSummary(m.items);
   const hasAssignee = byAssignee.some((a) => a.name);
+
+  // Em quais BMs do contratante as linhas foram pagas (a IDG divide por projeto).
+  const byClientRef = new Map<string, { lines: number; amount: number }>();
+  for (const it of m.items) {
+    const k = it.clientMeasurementNumber ?? "";
+    const acc = byClientRef.get(k) ?? { lines: 0, amount: 0 };
+    acc.lines += 1;
+    acc.amount += it.amount;
+    byClientRef.set(k, acc);
+  }
+  const clientRefs = [...byClientRef.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+  const anyClientRef = clientRefs.some(([k]) => k);
 
   return (
     <div className="space-y-6">
@@ -191,11 +204,46 @@ export default async function MeasurementPage({
         </div>
       </Card>
 
-      <section className="overflow-hidden rounded-lg border border-line bg-surface">
+      <form action={setClientMeasurementNumber} className="overflow-hidden rounded-lg border border-line bg-surface">
+        {hidden}
+        <div className="flex flex-wrap items-end gap-3 border-b border-line bg-canvas/60 px-4 py-3">
+          <Field label="Nº do BM do contratante" hint="Marque as linhas pagas nesse BM. Vazio limpa o nº.">
+            <input
+              name="clientMeasurementNumber"
+              list="client-measurement-numbers"
+              placeholder="FL-PL-ME-7885-11/2026"
+              className={inputClass + " min-w-72 font-mono"}
+            />
+          </Field>
+          <datalist id="client-measurement-numbers">
+            {clientRefs.filter(([k]) => k).map(([k]) => (
+              <option key={k} value={k} />
+            ))}
+          </datalist>
+          <Button type="submit" variant="outline">
+            Aplicar às linhas marcadas
+          </Button>
+          {anyClientRef ? (
+            <div className="ml-auto flex flex-wrap gap-2 text-xs">
+              {clientRefs.map(([k, v]) => (
+                <span key={k || "__none"} className="rounded-full border border-line bg-surface px-2 py-0.5">
+                  <span className={k ? "font-mono font-semibold" : "text-orange-700"}>{k || "Sem BM do contratante"}</span>
+                  <span className="text-ink-faint">
+                    {" "}
+                    · {v.lines} {v.lines === 1 ? "linha" : "linhas"} · {formatBRL(v.amount)}
+                  </span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-canvas text-left text-xs uppercase tracking-wider text-ink-faint">
               <tr>
+                <th className="px-3 py-2">
+                  <CheckAll label="Marcar todas as linhas" />
+                </th>
                 <th className="px-3 py-2">ID</th>
                 <th className="px-3 py-2">Nº serviço</th>
                 <th className="px-3 py-2">SE/OSG</th>
@@ -209,12 +257,16 @@ export default async function MeasurementPage({
                 <th className="px-3 py-2">Projetista</th>
                 <th className="px-3 py-2 text-right">Unitário</th>
                 <th className="px-3 py-2 text-right">Valor</th>
+                <th className="px-3 py-2">BM contratante</th>
               </tr>
             </thead>
             {groups.map((g) => (
               <tbody key={g.key} className="border-t border-line">
                 <tr className="bg-canvas/60">
-                  <td colSpan={13} className="px-3 py-1.5 text-xs font-semibold text-ink-soft">
+                  <td className="px-3 py-1.5">
+                    <CheckAll group={g.key} label={`Marcar as linhas de ${g.title}`} />
+                  </td>
+                  <td colSpan={14} className="px-3 py-1.5 text-xs font-semibold text-ink-soft">
                     {g.title}
                   </td>
                 </tr>
@@ -222,6 +274,9 @@ export default async function MeasurementPage({
                   seq += 1;
                   return (
                     <tr key={it.id} className="align-top">
+                      <td className="px-3 py-1.5">
+                        <input type="checkbox" name="itemId" value={it.id} data-group={g.key} aria-label={`Marcar linha ${seq}`} />
+                      </td>
                       <td className="px-3 py-1.5 tabular-nums">{seq}</td>
                       <td className="px-3 py-1.5 text-xs">{it.serviceNumber ?? "—"}</td>
                       <td className="px-3 py-1.5 text-xs">{it.seOsg ?? "—"}</td>
@@ -253,6 +308,9 @@ export default async function MeasurementPage({
                       </td>
                       <td className="px-3 py-1.5 text-right tabular-nums">{formatBRL(it.unitPrice)}</td>
                       <td className="px-3 py-1.5 text-right tabular-nums">{formatBRL(it.amount)}</td>
+                      <td className="whitespace-nowrap px-3 py-1.5 font-mono text-xs">
+                        {it.clientMeasurementNumber ?? <span className="text-ink-faint">—</span>}
+                      </td>
                     </tr>
                   );
                 })}
@@ -261,7 +319,7 @@ export default async function MeasurementPage({
           </table>
         </div>
         {m.notes ? <p className="border-t border-line px-4 py-3 text-sm text-ink-soft">Obs.: {m.notes}</p> : null}
-      </section>
+      </form>
 
       {hasAssignee ? (
         <section>
