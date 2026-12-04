@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/authz";
 import { MeasurementForm, type FormatLine } from "@/components/measurement-form";
+import { MEASUREMENT_STATUS_LABEL, isActiveMeasurement } from "@/lib/measurements";
 import {
   loadAssigneeSuggestions,
   loadMeasurableRevisions,
@@ -20,7 +21,7 @@ export default async function EditMeasurementPage({ params }: { params: Promise<
   const user = await requireRole(["ADMIN", "MANAGER"], `/measurements/${id}/edit`);
   const m = await loadMeasurement(user.organizationId, id);
   if (!m) notFound();
-  if (m.status !== "DRAFT") redirect(`/measurements/${id}`);
+  const active = isActiveMeasurement(m.status);
 
   const org = await prisma.organization.findUnique({
     where: { id: user.organizationId },
@@ -30,7 +31,11 @@ export default async function EditMeasurementPage({ params }: { params: Promise<
     clientId: m.client.id,
     excludeMeasurementId: m.id,
   });
-  const rows = revisions.map((r) => toFormRow(r));
+  // BM substituído/cancelado não ocupa saldo: os outros BMs não limitam a edição.
+  const rows = revisions.map((r) => {
+    const row = toFormRow(r);
+    return active ? row : { ...row, remainingPercent: 100 };
+  });
   // Data do sistema por revisão: preenche a linha quando o BM foi montado
   // antes de a data de envio existir.
   const knownDate = new Map(revisions.map((r) => [r.revisionId, r.issuedAt]));
@@ -57,6 +62,16 @@ export default async function EditMeasurementPage({ params }: { params: Promise<
           ← {m.code}
         </Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Editar {m.code}</h1>
+        {m.status !== "DRAFT" ? (
+          <p className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-800">
+            Este BM está <b>{MEASUREMENT_STATUS_LABEL[m.status]}</b>. A edição corrige o lançamento e mantém a situação
+            {m.status === "APPROVED"
+              ? "; o valor aprovado acompanha o novo total (a glosa, se houver, é mantida)."
+              : m.status === "SENT"
+                ? "; se o contratante já recebeu, envie o PDF atualizado."
+                : "; ele continua sem contar como medido."}
+          </p>
+        ) : null}
       </div>
       <MeasurementForm
         clientId={m.client.id}
@@ -66,7 +81,7 @@ export default async function EditMeasurementPage({ params }: { params: Promise<
         assignees={assignees}
         initialLines={initialLines}
         initialOthers={initialOthers}
-        submitLabel="Salvar rascunho"
+        submitLabel={m.status === "DRAFT" ? "Salvar rascunho" : "Salvar alterações"}
         defaults={{
           measurementId: m.id,
           issuerName: m.issuerName ?? "",

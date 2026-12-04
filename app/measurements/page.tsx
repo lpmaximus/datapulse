@@ -5,7 +5,7 @@ import { Button, Card, Empty, Field, inputClass } from "@/components/ui";
 import { MeasurementStatusChip, PaymentStateText } from "@/components/measurement-ui";
 import { formatDate } from "@/lib/format";
 import { formatA1 } from "@/lib/documents";
-import { formatBRL, portfolioSummary } from "@/lib/measurements";
+import { formatBRL, isHiddenByDefault, portfolioSummary } from "@/lib/measurements";
 import {
   loadMeasurableClients,
   loadMeasurableRevisions,
@@ -19,10 +19,11 @@ export const dynamic = "force-dynamic";
 export default async function MeasurementsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ client?: string }>;
+  searchParams: Promise<{ client?: string; all?: string }>;
 }) {
   const user = await requireRole(["ADMIN", "MANAGER"], "/measurements");
-  const { client } = await searchParams;
+  const { client, all } = await searchParams;
+  const showAll = all === "1";
   const clients = await loadMeasurableClients(user.organizationId);
   const clientId = clients.some((c) => c.id === client) ? client : undefined;
 
@@ -46,6 +47,11 @@ export default async function MeasurementsPage({
       payments: [m.payment.paid],
     })),
   );
+
+  // Substituídos e cancelados ficam ocultos (não contam como medido); os
+  // painéis acima já os ignoram.
+  const hiddenCount = list.filter((m) => isHiddenByDefault(m.status)).length;
+  const shown = showAll ? list : list.filter((m) => !isHiddenByDefault(m.status));
 
   const kpis = [
     { label: "Feito, a medir", value: summary.toMeasure, hint: "saldo das revisões medíveis" },
@@ -85,6 +91,10 @@ export default async function MeasurementsPage({
             ))}
           </select>
         </Field>
+        <label className="flex h-10 items-center gap-2 text-sm text-ink-soft">
+          <input type="checkbox" name="all" value="1" defaultChecked={showAll} />
+          Mostrar substituídos e cancelados{hiddenCount ? ` (${hiddenCount})` : ""}
+        </label>
         <Button variant="outline" type="submit">
           Filtrar
         </Button>
@@ -106,9 +116,11 @@ export default async function MeasurementsPage({
       ) : null}
 
       <section className="overflow-hidden rounded-lg border border-line bg-surface">
-        {list.length === 0 ? (
+        {shown.length === 0 ? (
           <div className="p-4">
-            <Empty>Nenhum boletim de medição ainda.</Empty>
+            <Empty>
+              {list.length ? "Nenhum BM ativo. Marque “Mostrar substituídos e cancelados” para ver os demais." : "Nenhum boletim de medição ainda."}
+            </Empty>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -127,7 +139,7 @@ export default async function MeasurementsPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {list.map((m) => (
+                {shown.map((m) => (
                   <tr key={m.id} className="hover:bg-canvas">
                     <td className="px-4 py-2">
                       <Link href={`/measurements/${m.id}`} className="font-mono text-xs font-semibold text-accent hover:underline">

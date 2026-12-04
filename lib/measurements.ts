@@ -38,9 +38,18 @@ export function isActiveMeasurement(status: MeasurementStatus): boolean {
   return ACTIVE_MEASUREMENT_STATUSES.includes(status);
 }
 
-/** Itens só se editam em rascunho; enviado/aprovado muda por nova revisão do BM. */
-export function isMeasurementEditable(status: MeasurementStatus): boolean {
-  return status === "DRAFT";
+/**
+ * Qualquer BM pode ser editado, em qualquer situação (decisão de 04/12/2026):
+ * o BM corrige erro de lançamento mesmo depois de enviado, aprovado,
+ * substituído ou cancelado. A situação não muda ao salvar.
+ */
+export function isMeasurementEditable(_status: MeasurementStatus): boolean {
+  return true;
+}
+
+/** BMs que a lista esconde por padrão: já não contam como medido. */
+export function isHiddenByDefault(status: MeasurementStatus): boolean {
+  return status === "SUPERSEDED" || status === "CANCELLED";
 }
 
 /* ----------------------------- numeração ----------------------------- */

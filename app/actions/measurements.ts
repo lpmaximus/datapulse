@@ -94,6 +94,7 @@ async function readItems(
   organizationId: string,
   clientId: string,
   measurementId?: string,
+  opts: { ignoreBalance?: boolean } = {},
 ): Promise<{ items: ItemDraft[] } | { error: string }> {
   const col = (k: string) => fd.getAll(k).map(String);
   const revIds = col("lineRevisionId");
@@ -134,7 +135,8 @@ async function readItems(
     const pct = parsePercent(pctIn[i]);
     if ("error" in pct) return { error: `${label}: ${pct.error}` };
     const share = (used.get(revisionId) ?? 0) + lineShare(pct.value, sheets.value, r.sheetCount);
-    if (share > r.remainingPercent + 0.01) {
+    // BM substituído/cancelado não ocupa saldo: não confere contra os outros.
+    if (!opts.ignoreBalance && share > r.remainingPercent + 0.01) {
       const left = remainingPercent(100 - r.remainingPercent);
       return {
         error: `${label}: as linhas somam ${round2(share)}% do documento e só restam ${left}% a medir.`,
@@ -245,7 +247,7 @@ export async function saveMeasurement(
     });
     if (!row) return fail("BM não encontrado.");
     existing = { ...row, status: row.status as MeasurementStatus };
-    if (!isMeasurementEditable(existing.status)) return fail("Só um BM em rascunho pode ser editado.");
+    if (!isMeasurementEditable(existing.status)) return fail("Este BM não pode ser editado.");
     if (existing.clientId !== clientId) return fail("O cliente de um BM não muda.");
   }
 
@@ -260,8 +262,28 @@ export async function saveMeasurement(
   });
   if (dup) return fail(`Já existe um BM ${number} nesta revisão.`);
 
-  const read = await readItems(fd, orgId, clientId, existing?.id);
+  const read = await readItems(fd, orgId, clientId, existing?.id, {
+    ignoreBalance: existing ? !isActiveMeasurement(existing.status) : false,
+  });
   if ("error" in read) return fail(read.error);
+
+  // BM aprovado: o valor aprovado acompanha a edição. Sem glosa (aprovado =
+  // total antigo), segue igual ao total novo; com glosa, fica como estava,
+  // limitado ao total novo. Nunca abaixo do que já foi recebido.
+  let approvedAmount: number | undefined;
+  if (existing?.status === "APPROVED") {
+    const old = await loadOwned(orgId, existing.id);
+    if (old) {
+      const oldTotal = totalOf(old);
+      const oldApproved = toNumber(old.approvedAmount) ?? oldTotal;
+      const newTotal = measurementTotals(read.items).total;
+      approvedAmount = round2(Math.abs(oldApproved - oldTotal) < 0.005 ? newTotal : Math.min(oldApproved, newTotal));
+      const paid = old.payments.reduce((a, p) => a + (toNumber(p.amount) ?? 0), 0);
+      if (approvedAmount + 0.005 < paid) {
+        return fail(`O novo total (${approvedAmount.toFixed(2).replace(".", ",")}) fica abaixo do que já foi recebido. Exclua pagamentos antes.`);
+      }
+    }
+  }
 
   const issuerName = str(fd, "issuerName");
   const header = {
@@ -283,7 +305,11 @@ export async function saveMeasurement(
       prisma.measurementItem.deleteMany({ where: { measurementId: id } }),
       prisma.measurement.update({
         where: { id },
-        data: { ...header, items: { create: read.items } },
+        data: {
+          ...header,
+          ...(approvedAmount !== undefined ? { approvedAmount } : {}),
+          items: { create: read.items },
+        },
       }),
     ]);
   } else {
@@ -463,15 +489,28 @@ export async function reviseMeasurement(fd: FormData): Promise<void> {
   redirect(`/measurements/${created.id}`);
 }
 
-/** Exclui um rascunho R00. Revisões (R01+) se cancelam, para manter a trilha. */
+/**
+ * Exclui o BM em qualquer situação (decisão de 04/12/2026), com itens e
+ * pagamentos. A trilha de revisões se refaz: se R01 for excluído, o R02 passa
+ * a apontar para o R00. Os documentos medidos nele voltam ao saldo.
+ */
 export async function deleteMeasurement(fd: FormData): Promise<void> {
   const me = await requireRole([...ROLES]);
   const id = str(fd, "measurementId");
-  const m = await loadOwned(me.organizationId, id);
+  const m = await prisma.measurement.findFirst({
+    where: { id, organizationId: me.organizationId },
+    select: { id: true, previousId: true, next: { select: { id: true } } },
+  });
   if (!m) back(id, "BM não encontrado.");
-  if (m.status !== "DRAFT" || m.revision > 0) back(id, "Só um rascunho R00 pode ser excluído; use Cancelar.");
-  await prisma.measurement.delete({ where: { id } });
+  await prisma.$transaction(async (tx) => {
+    // previousId é único: solta o elo deste BM antes de passá-lo ao seguinte.
+    if (m.previousId) await tx.measurement.update({ where: { id }, data: { previousId: null } });
+    if (m.next) await tx.measurement.update({ where: { id: m.next.id }, data: { previousId: m.previousId } });
+    await tx.measurement.delete({ where: { id } });
+  });
   revalidateAll();
+  if (m.next) revalidatePath(`/measurements/${m.next.id}`);
+  if (m.previousId) revalidatePath(`/measurements/${m.previousId}`);
   redirect("/measurements");
 }
 

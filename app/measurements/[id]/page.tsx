@@ -127,11 +127,11 @@ export default async function MeasurementPage({
                 <Button variant="outline">Formatos · {a.name}</Button>
               </a>
             ))}
+          <Link href={`/measurements/${m.id}/edit`}>
+            <Button variant="outline">{m.status === "DRAFT" ? "Editar itens" : "Editar BM"}</Button>
+          </Link>
           {m.status === "DRAFT" ? (
             <>
-              <Link href={`/measurements/${m.id}/edit`}>
-                <Button variant="outline">Editar itens</Button>
-              </Link>
               <form action={sendMeasurement}>
                 {hidden}
                 <ConfirmSubmit variant="primary" confirm="Marcar como enviado ao contratante? Os itens ficam travados.">
@@ -164,14 +164,15 @@ export default async function MeasurementPage({
               </ConfirmSubmit>
             </form>
           ) : null}
-          {m.status === "DRAFT" && m.revision === 0 ? (
-            <form action={deleteMeasurement}>
-              {hidden}
-              <ConfirmSubmit variant="danger" confirm="Excluir este rascunho? Não tem volta.">
-                Excluir
-              </ConfirmSubmit>
-            </form>
-          ) : null}
+          <form action={deleteMeasurement}>
+            {hidden}
+            <ConfirmSubmit
+              variant="danger"
+              confirm={`Excluir o ${m.code}${m.payments.length ? ` e os ${m.payments.length} pagamento(s) registrados` : ""}? Os documentos voltam ao saldo a medir. Não tem volta.`}
+            >
+              Excluir
+            </ConfirmSubmit>
+          </form>
         </div>
       </section>
 
