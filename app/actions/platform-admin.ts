@@ -1,13 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { del, list } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
-import { generateTemporaryPassword, hashPassword } from "@/lib/password";
+import { generateTemporaryPassword, hashPassword, MIN_PASSWORD_LENGTH } from "@/lib/password";
 import { requirePlatformAdmin } from "@/lib/authz";
 import { destroyAllSessionsForUser, destroySessionById } from "@/lib/session";
 import { audit } from "@/lib/server/audit";
-import { backupBranchName, findOrphans, type BlobEntry } from "@/lib/platform";
+import {
+  backupBranchName,
+  deletionBlockers,
+  findOrphans,
+  normalizeEmail,
+  type BlobEntry,
+} from "@/lib/platform";
 import { formatBytes } from "@/lib/files";
 
 /**
@@ -175,6 +182,12 @@ export async function adminSetUserActive(
   return { ok: active ? "Usuário reativado." : "Usuário desativado e sessões encerradas." };
 }
 
+/**
+ * Reseta a senha. Sem `newPassword`, gera uma provisória (exibida uma vez);
+ * com ela, usa a senha definida pelo administrador. Em ambos os casos encerra
+ * as sessões e libera o login bloqueado. `mustChange` (padrão: sim) obriga a
+ * pessoa a trocar no próximo acesso.
+ */
 export async function adminResetPassword(
   _prev: AdminActionState,
   fd: FormData,
@@ -188,12 +201,19 @@ export async function adminResetPassword(
     !user.organizationId;
   if (!hasLoginRole) return { error: "Terceirizado não acessa o sistema — não tem senha." };
 
-  const temporaryPassword = generateTemporaryPassword();
+  const typed = String(fd.get("newPassword") ?? "");
+  if (typed && typed.length < MIN_PASSWORD_LENGTH) {
+    return { error: `A senha precisa ter ao menos ${MIN_PASSWORD_LENGTH} caracteres.` };
+  }
+  // Checkbox ausente do formulário simples = padrão (obrigar troca).
+  const mustChange = fd.has("mustChangeSent") ? fd.get("mustChange") === "on" : true;
+  const password = typed || generateTemporaryPassword();
+
   await prisma.user.update({
     where: { id: user.id },
     data: {
-      passwordHash: await hashPassword(temporaryPassword),
-      mustChangePassword: true,
+      passwordHash: await hashPassword(password),
+      mustChangePassword: mustChange,
       loginUnlockedAt: new Date(),
     },
   });
@@ -202,15 +222,151 @@ export async function adminResetPassword(
   await audit({
     actor: actorOf(admin),
     action: "user.reset-password",
-    summary: `Resetou a senha de ${user.name} <${user.email}>.`,
+    summary: `Resetou a senha de ${user.name} <${user.email}> (${typed ? "senha definida pelo administrador" : "senha provisória gerada"}${mustChange ? ", troca obrigatória" : ""}).`,
+    targetType: "user",
+    targetId: user.id,
+  });
+  revalidateAdmin();
+  const tail = mustChange ? " Troca obrigatória no próximo login." : "";
+  return typed
+    ? { ok: `Senha definida e sessões encerradas.${tail}` }
+    : { ok: `Senha resetada e sessões encerradas.${tail}`, secret: password };
+}
+
+/** Modifica nome e e-mail (o e-mail é o login — avisar a pessoa). */
+export async function adminUpdateUser(
+  _prev: AdminActionState,
+  fd: FormData,
+): Promise<AdminActionState> {
+  const admin = await requirePlatformAdmin();
+  const user = await loadTarget(str(fd, "userId"));
+  if (!user) return { error: "Usuário não encontrado." };
+
+  const name = str(fd, "name").replace(/\s+/g, " ");
+  const email = normalizeEmail(str(fd, "email"));
+  if (name.length < 2) return { error: "Informe o nome." };
+  if (name.length > 120) return { error: "Nome muito longo." };
+  if (!email) return { error: "Informe um e-mail válido." };
+
+  if (email !== user.email) {
+    const taken = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (taken) return { error: "Já existe outro usuário com este e-mail." };
+  }
+  if (name === user.name && email === user.email) return { ok: "Nada a alterar." };
+
+  await prisma.user.update({ where: { id: user.id }, data: { name, email } });
+
+  const changes = [
+    name !== user.name ? `nome "${user.name}" → "${name}"` : null,
+    email !== user.email ? `e-mail ${user.email} → ${email}` : null,
+  ].filter(Boolean);
+  await audit({
+    actor: actorOf(admin),
+    action: "user.update",
+    summary: `Alterou o usuário: ${changes.join("; ")}.`,
     targetType: "user",
     targetId: user.id,
   });
   revalidateAdmin();
   return {
-    ok: "Senha resetada e sessões encerradas. Troca obrigatória no próximo login.",
-    secret: temporaryPassword,
+    ok:
+      email !== user.email
+        ? `Dados salvos. O login agora é ${email} — avise a pessoa.`
+        : "Dados salvos.",
   };
+}
+
+/**
+ * Exclui de vez. Só para quem não tem histórico de trabalho em nenhum
+ * workspace (horas, avaliações, responsabilidades) — excluir apagaria esses
+ * dados ou os deixaria sem dono. Os demais devem ser desativados. Exige digitar o
+ * e-mail. A auditoria guarda o e-mail mesmo após a exclusão.
+ */
+export async function adminDeleteUser(
+  _prev: AdminActionState,
+  fd: FormData,
+): Promise<AdminActionState> {
+  const admin = await requirePlatformAdmin();
+  const user = await loadTarget(str(fd, "userId"));
+  if (!user) return { error: "Usuário não encontrado." };
+  if (str(fd, "confirmEmail").toLowerCase() !== user.email) {
+    return { error: "Digite o e-mail do usuário exatamente para confirmar." };
+  }
+
+  const id = user.id;
+  const [
+    timeEntries,
+    signalRequests,
+    delegations,
+    tasks,
+    documents,
+    revisions,
+    projectsManaged,
+    impediments,
+    requests,
+    files,
+    measurements,
+    statusChanges,
+  ] = await Promise.all([
+    prisma.timeEntry.count({ where: { userId: id } }),
+    prisma.signalRequest.count({ where: { assigneeId: id } }),
+    prisma.analysisDelegation.count({ where: { OR: [{ fromUserId: id }, { toUserId: id }] } }),
+    prisma.milestone.count({ where: { assigneeId: id } }),
+    prisma.document.count({ where: { responsibleId: id } }),
+    prisma.documentRevision.count({ where: { specialistId: id } }),
+    prisma.project.count({ where: { managerId: id } }),
+    prisma.impediment.count({ where: { ownerId: id } }),
+    prisma.request.count({ where: { ownerId: id } }),
+    prisma.projectFile.count({ where: { uploadedById: id } }),
+    prisma.measurement.count({ where: { createdById: id } }),
+    prisma.projectStatusChange.count({ where: { userId: id } }),
+  ]);
+  const blockers = deletionBlockers({
+    timeEntries,
+    signalRequests,
+    delegations,
+    tasks,
+    documents,
+    revisions,
+    projectsManaged,
+    impediments,
+    requests,
+    files,
+    measurements,
+    statusChanges,
+  });
+  if (blockers.length) {
+    return {
+      error: `Não dá para excluir: ${user.name} tem histórico nos workspaces (${blockers.join(", ")}). Desative o usuário — ele perde o acesso e o histórico fica preservado.`,
+    };
+  }
+
+  // Não deixa workspace sem administrador.
+  const adminOf = [
+    ...(user.organizationId && user.role === "ADMIN" ? [user.organizationId] : []),
+    ...user.workspaceMemberships.filter((m) => m.role === "ADMIN").map((m) => m.organizationId),
+  ];
+  for (const orgId of adminOf) {
+    if ((await countWorkspaceAdmins(orgId, user.id)) === 0) {
+      const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } });
+      return {
+        error: `${user.name} é o único administrador do workspace "${org?.name ?? orgId}". Defina outro administrador antes.`,
+      };
+    }
+  }
+
+  // Sessões, acessos a workspaces, disciplinas e participações em projeto
+  // caem junto (cascata). A auditoria fica, com o e-mail copiado.
+  await prisma.user.delete({ where: { id } });
+  await audit({
+    actor: actorOf(admin),
+    action: "user.delete",
+    summary: `Excluiu o usuário ${user.name} <${user.email}>.`,
+    targetType: "user",
+    targetId: id,
+  });
+  revalidateAdmin();
+  redirect("/admin/usuarios");
 }
 
 export async function adminUnlockUser(

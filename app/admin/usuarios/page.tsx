@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requirePlatformAdmin, ROLE_LABEL } from "@/lib/authz";
-import { adminCreateUser } from "@/app/actions/platform-admin";
+import { adminCreateUser, adminResetPassword } from "@/app/actions/platform-admin";
 import { AdminActionForm } from "@/components/admin/action-form";
 import { PageHeader, StatusPill, Table, Td, stamp } from "@/components/admin/admin-ui";
 import { Card, Field, SectionTitle, inputClass } from "@/components/ui";
@@ -109,7 +109,7 @@ export default async function AdminUsersPage({
         </form>
       </div>
 
-      <Table head={["Nome", "Workspaces", "Situação", "Último acesso"]}>
+      <Table head={["Nome", "Workspaces", "Situação", "Último acesso", "Ações"]}>
         {users.map((u) => {
           const unlockedRecently = u.loginUnlockedAt && u.loginUnlockedAt > failureWindowStart(now, null);
           const blocked = !unlockedRecently && isLoginBlocked(failMap.get(u.email) ?? 0, 0);
@@ -142,6 +142,26 @@ export default async function AdminUsersPage({
                 </div>
               </Td>
               <Td className="whitespace-nowrap text-xs text-ink-soft">{stamp(u.lastLoginAt)}</Td>
+              <Td className="whitespace-nowrap">
+                <div className="flex items-start gap-1">
+                  <Link
+                    href={`/admin/usuarios/${u.id}`}
+                    className="rounded-md px-2 py-1.5 text-sm text-ink-soft hover:bg-canvas hover:text-ink"
+                  >
+                    Editar
+                  </Link>
+                  {u.isActive ? (
+                    <AdminActionForm
+                      inline
+                      action={adminResetPassword}
+                      hidden={{ userId: u.id }}
+                      label="Resetar senha"
+                      variant="ghost"
+                      confirm={`Gerar senha provisória para ${u.name}? As sessões abertas caem.`}
+                    />
+                  ) : null}
+                </div>
+              </Td>
             </tr>
           );
         })}

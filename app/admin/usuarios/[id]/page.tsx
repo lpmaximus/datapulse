@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requirePlatformAdmin, ROLE_LABEL } from "@/lib/authz";
 import {
+  adminDeleteUser,
   adminEndSession,
   adminEndUserSessions,
   adminGrantWorkspaceAccess,
@@ -11,11 +12,13 @@ import {
   adminSetCanCreateWorkspace,
   adminSetUserActive,
   adminUnlockUser,
+  adminUpdateUser,
 } from "@/app/actions/platform-admin";
 import { AdminActionForm } from "@/components/admin/action-form";
 import { PageHeader, StatusPill, Table, Td, stamp } from "@/components/admin/admin-ui";
 import { Card, Field, SectionTitle, inputClass } from "@/components/ui";
 import { failureWindowStart, isLoginBlocked } from "@/lib/platform";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password";
 
 export const dynamic = "force-dynamic";
 
@@ -91,6 +94,68 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
       </div>
 
       <Card>
+        <SectionTitle>Dados</SectionTitle>
+        <AdminActionForm action={adminUpdateUser} hidden={hidden} label="Salvar">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Nome">
+              <input name="name" required maxLength={120} defaultValue={user.name} className={inputClass} />
+            </Field>
+            <Field label="E-mail" hint="É o login. Ao trocar, avise a pessoa.">
+              <input name="email" type="email" required defaultValue={user.email} className={inputClass} />
+            </Field>
+          </div>
+        </AdminActionForm>
+      </Card>
+
+      <Card>
+        <SectionTitle>Senha</SectionTitle>
+        <p className="mb-3 text-sm text-ink-soft">
+          Qualquer das opções encerra as sessões abertas e libera o login se estiver bloqueado.
+        </p>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div>
+            <p className="mb-2 text-sm font-medium text-ink">Gerar senha provisória</p>
+            <AdminActionForm
+              action={adminResetPassword}
+              hidden={hidden}
+              label="Gerar e resetar"
+              variant="outline"
+              confirm={`Gerar senha provisória para ${user.name}? As sessões abertas caem.`}
+            >
+              <p className="text-xs text-ink-soft">
+                Exibida uma única vez. A pessoa troca no próximo acesso.
+              </p>
+            </AdminActionForm>
+          </div>
+          <div>
+            <p className="mb-2 text-sm font-medium text-ink">Definir uma senha</p>
+            <AdminActionForm
+              action={adminResetPassword}
+              hidden={{ ...hidden, mustChangeSent: "1" }}
+              label="Definir senha"
+              variant="outline"
+              confirm={`Definir a senha de ${user.name}? As sessões abertas caem.`}
+            >
+              <Field label="Nova senha" hint={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres.`}>
+                <input
+                  name="newPassword"
+                  type="password"
+                  required
+                  minLength={MIN_PASSWORD_LENGTH}
+                  autoComplete="new-password"
+                  className={inputClass}
+                />
+              </Field>
+              <label className="flex items-center gap-2 text-sm text-ink">
+                <input type="checkbox" name="mustChange" defaultChecked />
+                Obrigar a trocar no próximo acesso
+              </label>
+            </AdminActionForm>
+          </div>
+        </div>
+      </Card>
+
+      <Card>
         <SectionTitle>Conta</SectionTitle>
         <div className="flex flex-wrap items-start gap-3">
           <AdminActionForm
@@ -100,14 +165,6 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
             label={user.isActive ? "Desativar" : "Reativar"}
             variant="outline"
             confirm={user.isActive ? `Desativar ${user.name}? As sessões abertas caem na hora.` : undefined}
-          />
-          <AdminActionForm
-            inline
-            action={adminResetPassword}
-            hidden={hidden}
-            label="Resetar senha"
-            variant="outline"
-            confirm={`Gerar senha provisória para ${user.name}? As sessões abertas caem.`}
           />
           {blocked ? (
             <AdminActionForm inline action={adminUnlockUser} hidden={hidden} label="Desbloquear login" variant="outline" />
@@ -232,6 +289,26 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
             ))}
           </ul>
         )}
+      </Card>
+      <Card className="border-red-200">
+        <SectionTitle>Excluir usuário</SectionTitle>
+        <p className="mb-3 text-sm text-ink-soft">
+          Remove a conta de vez. Só é possível para quem não tem histórico de trabalho (horas, avaliações,
+          tarefas, documentos, projetos…). Quem já trabalhou deve ser <strong>desativado</strong>: perde o acesso e o
+          histórico fica preservado. A auditoria continua registrando o e-mail.
+        </p>
+        <AdminActionForm
+          action={adminDeleteUser}
+          hidden={hidden}
+          label="Excluir definitivamente"
+          variant="outline"
+          pendingLabel="Excluindo…"
+          confirm={`Excluir ${user.name} de vez? Não tem volta.`}
+        >
+          <Field label={`Para confirmar, digite ${user.email}`}>
+            <input name="confirmEmail" required autoComplete="off" className={inputClass} />
+          </Field>
+        </AdminActionForm>
       </Card>
     </div>
   );

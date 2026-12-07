@@ -63,3 +63,23 @@ test("nome da branch de backup e CSV", () => {
   assert.equal(csvCell(null), "");
   assert.equal(csvCell("simples"), "simples");
 });
+
+import { deletionBlockers, normalizeEmail } from "../lib/platform.ts";
+
+test("exclusão só para quem não tem histórico de trabalho", () => {
+  const zero = {
+    timeEntries: 0, signalRequests: 0, delegations: 0, tasks: 0, documents: 0, revisions: 0,
+    projectsManaged: 0, impediments: 0, requests: 0, files: 0, measurements: 0, statusChanges: 0,
+  };
+  assert.deepEqual(deletionBlockers(zero), []);
+  assert.deepEqual(deletionBlockers({ ...zero, timeEntries: 3, tasks: 1 }), [
+    "3 lançamento(s) de horas",
+    "1 tarefa(s) como responsável",
+  ]);
+});
+
+test("normalizeEmail", () => {
+  assert.equal(normalizeEmail("  Fulano@L2Techs.com "), "fulano@l2techs.com");
+  assert.equal(normalizeEmail("sem-arroba"), null);
+  assert.equal(normalizeEmail("a@b"), null);
+});

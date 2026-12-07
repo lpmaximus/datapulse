@@ -85,3 +85,51 @@ export function csvCell(value: unknown): string {
   const s = value == null ? "" : value instanceof Date ? value.toISOString() : String(value);
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
+
+/** Vínculos de trabalho de um usuário que impedem excluí-lo. */
+export interface UserWorkLinks {
+  timeEntries: number;
+  signalRequests: number;
+  delegations: number;
+  tasks: number;
+  documents: number;
+  revisions: number;
+  projectsManaged: number;
+  impediments: number;
+  requests: number;
+  files: number;
+  measurements: number;
+  statusChanges: number;
+}
+
+const WORK_LABELS: Record<keyof UserWorkLinks, string> = {
+  timeEntries: "lançamento(s) de horas",
+  signalRequests: "avaliação(ões) convocada(s)",
+  delegations: "delegação(ões) de análise",
+  tasks: "tarefa(s) como responsável",
+  documents: "documento(s) como responsável",
+  revisions: "revisão(ões) como especialista",
+  projectsManaged: "projeto(s) como gerente",
+  impediments: "impedimento(s) como dono",
+  requests: "solicitação(ões) como dono",
+  files: "arquivo(s) enviado(s)",
+  measurements: "medição(ões) criada(s)",
+  statusChanges: "mudança(s) de situação de projeto",
+};
+
+/**
+ * O que impede a exclusão. Excluir apagaria horas e avaliações (cascata) e
+ * deixaria tarefas, documentos e projetos sem responsável — histórico do
+ * workspace. Só some de vez quem nunca trabalhou; os demais são desativados.
+ */
+export function deletionBlockers(links: UserWorkLinks): string[] {
+  return (Object.keys(WORK_LABELS) as (keyof UserWorkLinks)[])
+    .filter((k) => links[k] > 0)
+    .map((k) => `${links[k]} ${WORK_LABELS[k]}`);
+}
+
+/** Validação simples de e-mail (o login é por e-mail exato, em minúsculas). */
+export function normalizeEmail(raw: string): string | null {
+  const email = raw.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 200 ? email : null;
+}
