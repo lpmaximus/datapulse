@@ -13,6 +13,7 @@ const SESSION_COOKIE = "dp_session";
 
 const PUBLIC_PREFIXES = [
   "/login",
+  "/manutencao",
   "/api/acc/callback",
   "/api/cron",
   "/_next",

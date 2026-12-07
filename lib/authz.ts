@@ -1,5 +1,11 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser, type SessionUser } from "@/lib/session";
+import {
+  getCurrentUser,
+  getSessionIdentity,
+  type SessionIdentity,
+  type SessionUser,
+} from "@/lib/session";
+import { isMaintenanceMode } from "@/lib/server/system-settings";
 
 /** Papéis que entram no sistema (os únicos que uma sessão pode ter). */
 export type Role = SessionUser["role"];
@@ -58,6 +64,11 @@ export function canRespondSignals(user: SessionUser | null): boolean {
 export async function requireUser(returnTo?: string): Promise<SessionUser> {
   const user = await getCurrentUser();
   if (!user) {
+    // Logado, mas sem lugar num workspace: o administrador da plataforma vai
+    // para a área dele; em manutenção, todos os demais veem o aviso.
+    const identity = await getSessionIdentity();
+    if (identity?.isPlatformAdmin) redirect("/admin");
+    if (identity && (await isMaintenanceMode())) redirect("/manutencao");
     redirect(returnTo ? `/login?next=${encodeURIComponent(returnTo)}` : "/login");
   }
   if (user.mustChangePassword) {
@@ -84,4 +95,19 @@ export async function requireRole(roles: Role[], returnTo?: string): Promise<Ses
     redirect("/?error=sem-permissao");
   }
   return user;
+}
+
+/**
+ * Exige o administrador da plataforma. Qualquer outro usuário volta para o
+ * início — a área /admin não existe para ele. Senha provisória obriga a troca
+ * antes de qualquer outra tela.
+ */
+export async function requirePlatformAdmin(options?: { allowPasswordChange?: boolean }): Promise<SessionIdentity> {
+  const identity = await getSessionIdentity();
+  if (!identity) redirect("/login?next=/admin");
+  if (!identity.isPlatformAdmin) redirect("/");
+  if (identity.mustChangePassword && !options?.allowPasswordChange) {
+    redirect("/admin/senha?required=1");
+  }
+  return identity;
 }

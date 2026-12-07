@@ -677,8 +677,11 @@ enum UserRole {
 model User {
   id    String @id @default(cuid())
 
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// Organização de origem. Nula para o administrador da plataforma (nunca
+  /// pertence a workspace — garantido por CHECK no banco) e para quem foi
+  /// cadastrado por ele para criar o próprio workspace e ainda não criou.
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   name  String
   email String @unique
@@ -699,10 +702,19 @@ model User {
   companyId String?
   company   Empresa? @relation(fields: [companyId], references: [id], onDelete: SetNull)
 
-  /// Superadmin da plataforma: enxerga todos os workspaces (organizações), entra
-  /// em qualquer um como ADMIN e pode cadastrar novos. Concedido só por script
-  /// (scripts/grant-superadmin.ts) — nunca pela interface.
-  isSuperAdmin Boolean @default(false)
+  /// Administrador da plataforma: usuário ÚNICO (trigger no banco) que gerencia
+  /// contas e faz a manutenção do sistema em /admin. Não entra em workspace,
+  /// não vê projetos e não cria workspaces. Criado só por script
+  /// (scripts/create-platform-admin.ts) — nunca pela interface.
+  isPlatformAdmin Boolean @default(false)
+
+  /// Pode criar workspaces (vira ADMIN do que criar). Concedido pelo
+  /// administrador da plataforma.
+  canCreateWorkspace Boolean @default(false)
+
+  /// Desbloqueio manual do login: tentativas falhas anteriores a esta data não
+  /// contam para o bloqueio temporário (ver lib/login-guard.ts).
+  loginUnlockedAt DateTime?
 
   /// Acessos a workspaces além da organização de origem (`organizationId`).
   workspaceMemberships OrganizationMember[]
@@ -728,6 +740,7 @@ model User {
   disciplines         UserDiscipline[]
   measurementsCreated Measurement[]     @relation("MeasurementCreator")
   projectStatusChanges ProjectStatusChange[] @relation("ProjectStatusChangeBy")
+  auditLogs           AuditLog[]        @relation("AuditActor")
 
   @@index([role])
   @@index([isActive])
@@ -1635,4 +1648,67 @@ model MeasurementPayment {
   createdAt   DateTime @default(now())
 
   @@index([measurementId])
+}
+
+/* ------------------------------------------------------------------------ */
+/* Administração da plataforma                                               */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Registro de auditoria: ações do administrador da plataforma e eventos de
+ * segurança. Só recebe INSERT pela aplicação — não há tela nem action que
+ * edite ou apague. Guarda metadados, nunca conteúdo de workspace.
+ */
+model AuditLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  actorId    String?
+  actor      User?   @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  /// Cópia do e-mail de quem agiu: o registro sobrevive à exclusão do usuário.
+  actorEmail String
+
+  /// Código estável, ex.: "user.create", "workspace.deactivate", "login.locked".
+  action     String
+  targetType String?
+  targetId   String?
+  /// Frase legível do que aconteceu.
+  summary    String
+  ip         String?
+
+  @@index([createdAt])
+  @@index([action])
+  @@index([actorId])
+}
+
+/// Tentativa de login (sucesso ou falha). Base do bloqueio temporário e da
+/// tela de segurança. O e-mail é o digitado — pode não existir.
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  email     String
+  ip        String?
+  success   Boolean
+  /// "senha", "inativo", "bloqueado", "manutencao", "sem-acesso"...
+  reason    String?
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+  @@index([createdAt])
+}
+
+/// Configuração global do sistema — linha única (id = "global").
+model SystemSetting {
+  id String @id @default("global")
+
+  /// Modo manutenção: só o administrador da plataforma consegue entrar.
+  maintenanceMode    Boolean @default(false)
+  maintenanceMessage String?
+
+  /// Aviso geral exibido no topo para todos os usuários dentro da janela.
+  noticeText     String?
+  noticeStartsAt DateTime?
+  noticeEndsAt   DateTime?
+
+  updatedAt DateTime @updatedAt
 }

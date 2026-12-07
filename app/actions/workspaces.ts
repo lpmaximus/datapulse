@@ -3,20 +3,15 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { generateTemporaryPassword, hashPassword } from "@/lib/password";
 import { getCurrentUser, getSessionIdentity, setSessionWorkspace } from "@/lib/session";
 import { listAccessibleWorkspaces } from "@/lib/server/workspace-service";
 import { safeNext } from "@/lib/workspaces";
+import { audit } from "@/lib/server/audit";
 
 export interface WorkspaceFormState {
   error?: string;
   ok?: boolean;
   workspaceName?: string;
-  adminEmail?: string;
-  /// Só quando o admin é um usuário novo. Mostrada uma vez; não fica gravada.
-  temporaryPassword?: string;
-  /// O e-mail já existia: ganhou acesso ADMIN ao novo workspace com a senha que já tem.
-  existingUser?: boolean;
 }
 
 function str(fd: FormData, key: string): string {
@@ -39,11 +34,13 @@ export async function selectWorkspace(formData: FormData): Promise<void> {
 }
 
 /**
- * Cadastro de workspace — exclusivo de superadmin.
+ * Cadastro de workspace — exclusivo de quem tem `canCreateWorkspace`
+ * (concedido pelo administrador da plataforma).
  *
- * Cria a organização e o ADMIN dela. Se o e-mail do admin já existe (ex.: o
- * próprio superadmin, ou alguém de outro workspace), não duplica o usuário:
- * concede acesso ADMIN ao novo workspace via OrganizationMember.
+ * Quem cria vira ADMIN do workspace novo. Se ainda não tem organização de
+ * origem (cadastrado pelo administrador da plataforma), o primeiro workspace
+ * vira a origem dele — assim ele aparece na lista de Usuários de lá. Os
+ * seguintes entram como OrganizationMember ADMIN. A sessão já abre no novo.
  */
 export async function createWorkspace(
   _prev: WorkspaceFormState,
@@ -51,16 +48,13 @@ export async function createWorkspace(
 ): Promise<WorkspaceFormState> {
   const identity = await getSessionIdentity();
   if (!identity) return { error: "Sessão expirada. Entre novamente." };
-  if (!identity.isSuperAdmin) {
-    return { error: "Apenas o superadmin do sistema pode cadastrar workspaces." };
+  if (!identity.canCreateWorkspace || identity.isPlatformAdmin) {
+    return { error: "Seu usuário não tem permissão para criar workspaces." };
   }
 
-  const name = str(formData, "name");
-  const adminName = str(formData, "adminName");
-  const adminEmail = str(formData, "adminEmail").toLowerCase();
-
+  const name = str(formData, "name").replace(/\s+/g, " ");
   if (name.length < 2) return { error: "Informe o nome do workspace." };
-  if (!adminEmail.includes("@")) return { error: "Informe um e-mail válido para o admin." };
+  if (name.length > 60) return { error: "Use no máximo 60 caracteres." };
 
   const duplicate = await prisma.organization.findFirst({
     where: { name: { equals: name, mode: "insensitive" } },
@@ -68,42 +62,37 @@ export async function createWorkspace(
   });
   if (duplicate) return { error: `Já existe um workspace chamado "${name}".` };
 
-  const existingUser = await prisma.user.findUnique({
-    where: { email: adminEmail },
-    select: { id: true },
+  const me = await prisma.user.findUnique({
+    where: { id: identity.id },
+    select: { organizationId: true },
+  });
+  if (!me) return { error: "Sessão expirada. Entre novamente." };
+
+  const org = await prisma.$transaction(async (tx) => {
+    const created = await tx.organization.create({ data: { name }, select: { id: true } });
+    if (!me.organizationId) {
+      await tx.user.update({
+        where: { id: identity.id },
+        data: { organizationId: created.id, role: "ADMIN" },
+      });
+    } else {
+      await tx.organizationMember.create({
+        data: { userId: identity.id, organizationId: created.id, role: "ADMIN" },
+      });
+    }
+    return created;
   });
 
-  if (existingUser) {
-    await prisma.organization.create({
-      data: {
-        name,
-        members: { create: { userId: existingUser.id, role: "ADMIN" } },
-      },
-    });
-    revalidatePath("/workspaces");
-    return { ok: true, workspaceName: name, adminEmail, existingUser: true };
-  }
-
-  if (adminName.length < 2) return { error: "Informe o nome do admin." };
-
-  const temporaryPassword = generateTemporaryPassword();
-  await prisma.organization.create({
-    data: {
-      name,
-      users: {
-        create: {
-          name: adminName,
-          email: adminEmail,
-          role: "ADMIN",
-          passwordHash: await hashPassword(temporaryPassword),
-          mustChangePassword: true,
-        },
-      },
-    },
+  await audit({
+    actor: { id: identity.id, email: identity.email },
+    action: "workspace.create",
+    summary: `${identity.email} criou o workspace "${name}".`,
+    targetType: "workspace",
+    targetId: org.id,
   });
 
-  revalidatePath("/workspaces");
-  return { ok: true, workspaceName: name, adminEmail, temporaryPassword };
+  await setSessionWorkspace(org.id);
+  redirect("/");
 }
 
 export interface RenameWorkspaceState {
@@ -114,7 +103,7 @@ export interface RenameWorkspaceState {
 
 /**
  * Renomeia o workspace ativo da sessão — exclusivo de ADMIN nesse workspace
- * (superadmin entra como ADMIN em todos). O id vem da sessão, nunca do form.
+ * O id vem da sessão, nunca do form.
  */
 export async function renameWorkspace(
   _prev: RenameWorkspaceState,

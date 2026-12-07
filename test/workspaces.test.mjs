@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import {
   resolveWorkspaceRole,
   defaultWorkspaceId,
-  needsWorkspaceChoice,
+  linkedWorkspaceIds,
+  loginDestination,
   safeNext,
 } from "../lib/workspaces.ts";
 
 const base = {
   homeOrganizationId: "mrs",
   homeRole: "MANAGER",
-  isSuperAdmin: false,
+  isPlatformAdmin: false,
   memberships: [],
 };
 
@@ -25,25 +26,55 @@ test("membership dá o papel daquele workspace", () => {
   assert.equal(resolveWorkspaceRole(a, "mrs"), "MANAGER");
 });
 
-test("superadmin é ADMIN em qualquer workspace", () => {
-  const a = { ...base, isSuperAdmin: true };
-  assert.equal(resolveWorkspaceRole(a, "mrs"), "ADMIN");
-  assert.equal(resolveWorkspaceRole(a, "idg"), "ADMIN");
+test("administrador da plataforma não entra em workspace nenhum", () => {
+  const a = { homeOrganizationId: null, homeRole: "SPECIALIST", isPlatformAdmin: true, memberships: [] };
+  assert.equal(resolveWorkspaceRole(a, "mrs"), null);
+  assert.deepEqual(linkedWorkspaceIds(a), []);
+  assert.equal(defaultWorkspaceId(a), null);
+  // Mesmo se um vínculo aparecesse por engano, continua sem acesso.
+  const b = { ...a, homeOrganizationId: "mrs", memberships: [{ organizationId: "idg", role: "ADMIN" }] };
+  assert.equal(resolveWorkspaceRole(b, "mrs"), null);
+  assert.equal(resolveWorkspaceRole(b, "idg"), null);
 });
 
-test("default: um único acesso segue direto; vários ou superadmin escolhem", () => {
+test("usuário sem organização de origem só acessa onde é membro", () => {
+  const a = { ...base, homeOrganizationId: null, memberships: [{ organizationId: "idg", role: "ADMIN" }] };
+  assert.equal(resolveWorkspaceRole(a, "idg"), "ADMIN");
+  assert.equal(resolveWorkspaceRole(a, "mrs"), null);
+  assert.deepEqual(linkedWorkspaceIds(a), ["idg"]);
+  assert.equal(defaultWorkspaceId(a), "idg");
+});
+
+test("default: um único acesso segue direto; vários ou nenhum passam pela tela", () => {
   assert.equal(defaultWorkspaceId(base), "mrs");
   assert.equal(
     defaultWorkspaceId({ ...base, memberships: [{ organizationId: "idg", role: "ADMIN" }] }),
     null,
   );
-  assert.equal(defaultWorkspaceId({ ...base, isSuperAdmin: true }), null);
+  assert.equal(defaultWorkspaceId({ ...base, homeOrganizationId: null }), null);
 });
 
-test("seleção obrigatória", () => {
-  assert.equal(needsWorkspaceChoice(false, 1), false);
-  assert.equal(needsWorkspaceChoice(false, 2), true);
-  assert.equal(needsWorkspaceChoice(true, 1), true);
+test("destino do login", () => {
+  assert.deepEqual(
+    loginDestination({ isPlatformAdmin: true, canCreateWorkspace: false, accessibleIds: [] }),
+    { kind: "admin" },
+  );
+  assert.deepEqual(
+    loginDestination({ isPlatformAdmin: false, canCreateWorkspace: true, accessibleIds: ["mrs"] }),
+    { kind: "direct", organizationId: "mrs" },
+  );
+  assert.deepEqual(
+    loginDestination({ isPlatformAdmin: false, canCreateWorkspace: false, accessibleIds: ["a", "b"] }),
+    { kind: "choose" },
+  );
+  assert.deepEqual(
+    loginDestination({ isPlatformAdmin: false, canCreateWorkspace: true, accessibleIds: [] }),
+    { kind: "choose" },
+  );
+  assert.deepEqual(
+    loginDestination({ isPlatformAdmin: false, canCreateWorkspace: false, accessibleIds: [] }),
+    { kind: "denied" },
+  );
 });
 
 test("safeNext bloqueia destinos externos", () => {

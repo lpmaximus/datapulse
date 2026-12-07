@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Building2 } from "lucide-react";
 import { getCurrentUser, getSessionIdentity } from "@/lib/session";
 import { listAccessibleWorkspaces } from "@/lib/server/workspace-service";
+import { isMaintenanceMode } from "@/lib/server/system-settings";
 import { selectWorkspace } from "@/app/actions/workspaces";
 import { logout } from "@/app/actions/auth";
 import { ROLE_LABEL } from "@/lib/authz";
@@ -20,6 +21,9 @@ export default async function WorkspacesPage({
   const { next, error } = await searchParams;
   const identity = await getSessionIdentity();
   if (!identity) redirect("/login");
+  // O administrador da plataforma não escolhe workspace: a área dele é /admin.
+  if (identity.isPlatformAdmin) redirect("/admin");
+  if (await isMaintenanceMode()) redirect("/manutencao");
 
   const [workspaces, current] = await Promise.all([
     listAccessibleWorkspaces(identity.id),
@@ -34,7 +38,6 @@ export default async function WorkspacesPage({
         <h1 className="mt-3 text-lg font-semibold text-ink">Escolha o workspace</h1>
         <p className="mt-1 text-sm text-ink-soft">
           {identity.name} · {identity.email}
-          {identity.isSuperAdmin ? " · Superadmin" : ""}
         </p>
       </div>
 
@@ -47,7 +50,9 @@ export default async function WorkspacesPage({
       <Card>
         {workspaces.length === 0 ? (
           <p className="text-sm text-ink-soft">
-            Nenhum workspace disponível para este usuário. Cadastre um abaixo.
+            {identity.canCreateWorkspace
+              ? "Você ainda não participa de nenhum workspace. Crie o primeiro abaixo."
+              : "Nenhum workspace disponível para este usuário."}
           </p>
         ) : (
           <ul className="space-y-2">
@@ -66,7 +71,7 @@ export default async function WorkspacesPage({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-ink">{w.name}</span>
                       <span className="block text-xs text-ink-soft">
-                        {identity.isSuperAdmin ? "Superadmin" : ROLE_LABEL[w.role]}
+                        {ROLE_LABEL[w.role]}
                       </span>
                     </span>
                     {current?.organizationId === w.id ? (
@@ -82,9 +87,9 @@ export default async function WorkspacesPage({
         )}
       </Card>
 
-      {identity.isSuperAdmin ? (
+      {identity.canCreateWorkspace ? (
         <div className="mt-6">
-          <h2 className="mb-2 text-sm font-semibold text-ink">Cadastrar novo workspace</h2>
+          <h2 className="mb-2 text-sm font-semibold text-ink">Criar novo workspace</h2>
           <Card>
             <WorkspaceCreateForm />
           </Card>

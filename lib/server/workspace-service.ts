@@ -1,5 +1,10 @@
 import { prisma } from "@/lib/prisma";
-import { resolveWorkspaceRole, type WorkspaceRole } from "@/lib/workspaces";
+import {
+  linkedWorkspaceIds,
+  resolveWorkspaceRole,
+  type WorkspaceAccess,
+  type WorkspaceRole,
+} from "@/lib/workspaces";
 
 export interface WorkspaceOption {
   id: string;
@@ -10,8 +15,9 @@ export interface WorkspaceOption {
 }
 
 /**
- * Workspaces que o usuário pode abrir: superadmin → todos os ativos;
- * demais → origem + memberships. Exclui onde o papel é EXTERNAL (sem acesso).
+ * Workspaces que o usuário pode abrir: origem + memberships, só os ativos.
+ * Exclui onde o papel é EXTERNAL (sem acesso). O administrador da plataforma
+ * não abre nenhum.
  */
 export async function listAccessibleWorkspaces(userId: string): Promise<WorkspaceOption[]> {
   const user = await prisma.user.findUnique({
@@ -19,25 +25,24 @@ export async function listAccessibleWorkspaces(userId: string): Promise<Workspac
     select: {
       organizationId: true,
       role: true,
-      isSuperAdmin: true,
+      isPlatformAdmin: true,
       workspaceMemberships: { select: { organizationId: true, role: true } },
     },
   });
   if (!user) return [];
 
-  const access = {
+  const access: WorkspaceAccess = {
     homeOrganizationId: user.organizationId,
     homeRole: user.role,
-    isSuperAdmin: user.isSuperAdmin,
+    isPlatformAdmin: user.isPlatformAdmin,
     memberships: user.workspaceMemberships,
   };
 
-  const ids = user.isSuperAdmin
-    ? undefined
-    : [user.organizationId, ...user.workspaceMemberships.map((m) => m.organizationId)];
+  const ids = linkedWorkspaceIds(access);
+  if (ids.length === 0) return [];
 
   const orgs = await prisma.organization.findMany({
-    where: { isActive: true, ...(ids ? { id: { in: ids } } : {}) },
+    where: { isActive: true, id: { in: ids } },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });

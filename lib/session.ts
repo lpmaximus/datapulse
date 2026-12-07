@@ -6,6 +6,7 @@ import {
   resolveWorkspaceRole,
   type WorkspaceAccess,
 } from "@/lib/workspaces";
+import { isMaintenanceMode } from "@/lib/server/system-settings";
 
 export const SESSION_COOKIE = "dp_session";
 const SESSION_TTL_DAYS = 14;
@@ -24,7 +25,8 @@ function hashToken(token: string): string {
 
 /**
  * `organizationId` = workspace ativo. Nulo quando o usuário ainda precisa
- * escolher (mais de um acesso, ou superadmin): a sessão existe, mas
+ * escolher (mais de um acesso, ou nenhum e pode criar) e SEMPRE para o
+ * administrador da plataforma: a sessão existe, mas
  * `getCurrentUser` devolve null até a escolha — só `getSessionIdentity` enxerga.
  */
 export async function createSession(
@@ -67,9 +69,9 @@ export interface SessionUser {
   /// Multi-tenant: toda consulta de dados de negócio filtra por isto.
   organizationId: string;
   organizationName: string;
-  /// Superadmin da plataforma (todos os workspaces + cadastro de workspace).
-  isSuperAdmin: boolean;
-  /// Tem mais de um workspace à disposição → mostra o seletor no menu.
+  /// Pode criar workspaces (link para /workspaces no menu).
+  canCreateWorkspace: boolean;
+  /// Tem mais de um workspace à disposição, ou pode criar → mostra o seletor no menu.
   canSwitchWorkspace: boolean;
 }
 
@@ -78,10 +80,11 @@ const SESSION_USER_SELECT = {
   name: true,
   email: true,
   role: true,
-  isSuperAdmin: true,
+  isPlatformAdmin: true,
+  canCreateWorkspace: true,
   function: { select: { name: true } },
   organizationId: true,
-  organization: { select: { name: true } },
+  organization: { select: { name: true, isActive: true } },
   isActive: true,
   mustChangePassword: true,
   workspaceMemberships: { select: { organizationId: true, role: true } },
@@ -112,22 +115,29 @@ function accessOf(user: NonNullable<Awaited<ReturnType<typeof loadSession>>>["us
   return {
     homeOrganizationId: user.organizationId,
     homeRole: user.role,
-    isSuperAdmin: user.isSuperAdmin,
+    isPlatformAdmin: user.isPlatformAdmin,
     memberships: user.workspaceMemberships,
   };
 }
 
-/** Quem está logado, ainda sem workspace escolhido. Usado pela tela de seleção. */
-export async function getSessionIdentity(): Promise<{
+export interface SessionIdentity {
   id: string;
   name: string;
   email: string;
-  isSuperAdmin: boolean;
-} | null> {
+  isPlatformAdmin: boolean;
+  canCreateWorkspace: boolean;
+  mustChangePassword: boolean;
+}
+
+/**
+ * Quem está logado, independente de workspace. Usado pela tela de seleção e
+ * pela área do administrador da plataforma (que nunca tem workspace).
+ */
+export async function getSessionIdentity(): Promise<SessionIdentity | null> {
   const session = await loadSession();
   if (!session) return null;
-  const { id, name, email, isSuperAdmin } = session.user;
-  return { id, name, email, isSuperAdmin };
+  const { id, name, email, isPlatformAdmin, canCreateWorkspace, mustChangePassword } = session.user;
+  return { id, name, email, isPlatformAdmin, canCreateWorkspace, mustChangePassword };
 }
 
 /**
@@ -140,6 +150,12 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   if (!session) return null;
 
   const { user } = session;
+  // Administrador da plataforma não trabalha em workspace: nenhuma tela ou
+  // ação de dados o aceita (o trabalho dele é em /admin).
+  if (user.isPlatformAdmin) return null;
+  // Modo manutenção: só o administrador da plataforma entra.
+  if (await isMaintenanceMode()) return null;
+
   const access = accessOf(user);
 
   // Sessões criadas antes da seleção de workspace não têm organizationId:
@@ -155,7 +171,9 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   if (!role || role === "EXTERNAL") return null;
 
   let organizationName: string;
-  if (activeId === user.organizationId) {
+  if (activeId === user.organizationId && user.organization) {
+    // Workspace desativado pelo administrador da plataforma: ninguém entra.
+    if (!user.organization.isActive) return null;
     organizationName = user.organization.name;
   } else {
     const org = await prisma.organization.findFirst({
@@ -175,8 +193,8 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     mustChangePassword: user.mustChangePassword,
     organizationId: activeId,
     organizationName,
-    isSuperAdmin: user.isSuperAdmin,
-    canSwitchWorkspace: user.isSuperAdmin || user.workspaceMemberships.length > 0,
+    canCreateWorkspace: user.canCreateWorkspace,
+    canSwitchWorkspace: user.canCreateWorkspace || user.workspaceMemberships.length > 0,
   } satisfies SessionUser;
 }
 
@@ -198,6 +216,11 @@ export async function destroyCurrentSession(): Promise<void> {
     await prisma.session.deleteMany({ where: { tokenHash: hashToken(token) } });
   }
   jar.delete(SESSION_COOKIE);
+}
+
+/** Encerra uma sessão específica (área do administrador da plataforma). */
+export async function destroySessionById(sessionId: string): Promise<void> {
+  await prisma.session.deleteMany({ where: { id: sessionId } });
 }
 
 /** Encerra todas as sessões de um usuário (troca de senha, desativação). */

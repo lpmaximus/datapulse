@@ -1,18 +1,21 @@
 /**
  * Regras puras de acesso a workspaces (organizações). Sem Prisma/Next — testável.
  *
- * Um usuário chega a um workspace por três caminhos:
+ * Um usuário chega a um workspace por dois caminhos:
  *   1. é a organização de origem dele (`User.organizationId`, papel `User.role`);
- *   2. tem um `OrganizationMember` nela (papel próprio daquele workspace);
- *   3. é superadmin da plataforma — entra em qualquer workspace ativo como ADMIN.
+ *   2. tem um `OrganizationMember` nela (papel próprio daquele workspace).
+ *
+ * O administrador da plataforma não entra em NENHUM workspace: o trabalho dele
+ * é em /admin (contas e manutenção). Não existe mais acesso implícito a todos.
  */
 
 export type WorkspaceRole = "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE" | "EXTERNAL";
 
 export interface WorkspaceAccess {
-  homeOrganizationId: string;
+  /** Nulo para quem ainda não tem organização de origem. */
+  homeOrganizationId: string | null;
   homeRole: WorkspaceRole;
-  isSuperAdmin: boolean;
+  isPlatformAdmin: boolean;
   memberships: { organizationId: string; role: WorkspaceRole }[];
 }
 
@@ -21,29 +24,58 @@ export function resolveWorkspaceRole(
   access: WorkspaceAccess,
   organizationId: string,
 ): WorkspaceRole | null {
-  if (access.isSuperAdmin) return "ADMIN";
+  if (access.isPlatformAdmin) return null;
   const member = access.memberships.find((m) => m.organizationId === organizationId);
   if (member) return member.role;
-  if (access.homeOrganizationId === organizationId) return access.homeRole;
+  if (access.homeOrganizationId && access.homeOrganizationId === organizationId) {
+    return access.homeRole;
+  }
   return null;
+}
+
+/** Ids dos workspaces a que o usuário tem algum vínculo (origem + memberships). */
+export function linkedWorkspaceIds(access: WorkspaceAccess): string[] {
+  if (access.isPlatformAdmin) return [];
+  const ids = access.memberships.map((m) => m.organizationId);
+  if (access.homeOrganizationId) ids.unshift(access.homeOrganizationId);
+  return [...new Set(ids)];
 }
 
 /**
  * Workspace usado quando a sessão não tem um escolhido (sessões antigas, criadas
  * antes de existir seleção). Quem tem uma única opção segue direto; quem tem
- * mais de uma — ou é superadmin — precisa escolher (retorna null).
+ * mais de uma — ou nenhuma — precisa passar pela tela (retorna null).
  */
 export function defaultWorkspaceId(access: WorkspaceAccess): string | null {
-  if (access.isSuperAdmin) return null;
-  const others = access.memberships.filter(
-    (m) => m.organizationId !== access.homeOrganizationId,
-  );
-  return others.length === 0 ? access.homeOrganizationId : null;
+  const ids = linkedWorkspaceIds(access);
+  return ids.length === 1 ? ids[0] : null;
 }
 
-/** Superadmin sempre passa pela tela (é onde cadastra workspace); os demais, só com 2+ opções. */
-export function needsWorkspaceChoice(isSuperAdmin: boolean, accessibleCount: number): boolean {
-  return isSuperAdmin || accessibleCount > 1;
+/**
+ * Para onde o login leva.
+ * - administrador da plataforma → /admin (nunca escolhe workspace);
+ * - exatamente um workspace → direto nele;
+ * - vários → tela de escolha;
+ * - nenhum, mas pode criar → tela de escolha (onde cria o primeiro);
+ * - nenhum e não pode criar → sem acesso.
+ */
+export type LoginDestination =
+  | { kind: "admin" }
+  | { kind: "direct"; organizationId: string }
+  | { kind: "choose" }
+  | { kind: "denied" };
+
+export function loginDestination(input: {
+  isPlatformAdmin: boolean;
+  canCreateWorkspace: boolean;
+  accessibleIds: string[];
+}): LoginDestination {
+  if (input.isPlatformAdmin) return { kind: "admin" };
+  if (input.accessibleIds.length === 1) {
+    return { kind: "direct", organizationId: input.accessibleIds[0] };
+  }
+  if (input.accessibleIds.length > 1) return { kind: "choose" };
+  return input.canCreateWorkspace ? { kind: "choose" } : { kind: "denied" };
 }
 
 /** Só aceita caminho interno ("/x") como destino pós-login — evita open redirect. */

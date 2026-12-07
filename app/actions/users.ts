@@ -56,25 +56,13 @@ export async function createUser(
     select: { id: true, organizationId: true },
   });
   if (existing) {
-    // Só o superadmin pode trazer para este workspace alguém que já tem cadastro
-    // em outro (revelar que o e-mail existe noutra organização é vazamento para
-    // um admin comum).
-    if (existing.organizationId === admin.organizationId || !admin.isSuperAdmin) {
-      return { error: "Já existe um usuário com este e-mail." };
-    }
-    const memberRole = parseRole(str(formData, "role"));
-    if (memberRole === "EXTERNAL") {
-      return { error: "Terceirizado não acessa o sistema; escolha outro papel." };
-    }
-    await prisma.organizationMember.upsert({
-      where: {
-        userId_organizationId: { userId: existing.id, organizationId: admin.organizationId },
-      },
-      create: { userId: existing.id, organizationId: admin.organizationId, role: memberRole },
-      update: { role: memberRole },
-    });
-    revalidatePath("/users");
-    return { ok: true, linked: true, userName: name };
+    // Dar a alguém de outro workspace acesso a este é administração de acesso
+    // da plataforma — feita pelo administrador da plataforma em /admin, nunca
+    // pelo admin de um workspace (que nem deve saber em que outros a pessoa está).
+    return {
+      error:
+        "Já existe um usuário com este e-mail. Para dar acesso a este workspace, peça ao administrador da plataforma.",
+    };
   }
 
   const functionId = str(formData, "functionId") || null;

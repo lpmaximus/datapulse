@@ -185,6 +185,32 @@ os acessos dele na hora, sem esperar o cookie expirar.
 Usuário novo recebe **senha provisória exibida uma única vez** (não há e-mail
 transacional no MVP) e é obrigado a trocá-la no primeiro acesso.
 
+### Administrador da plataforma (`/admin`)
+
+Um **único** usuário, acima dos workspaces, cuida de contas e da manutenção do
+sistema. Ele **não entra em workspace, não vê projetos e não cria workspaces** —
+`getCurrentUser` nunca devolve sessão para ele, então toda tela e ação de dados
+o recusa. O banco garante: CHECK (sem organização de origem) e triggers (no
+máximo um; nunca membro de workspace).
+
+- Criar: `npx tsx scripts/create-platform-admin.ts "Nome" admin@empresa.com`
+  (e-mail exclusivo para essa conta). Esqueceu a senha:
+  `npx tsx scripts/reset-admin-password.ts admin@empresa.com`.
+- **Usuários**: cadastra (senha provisória), desativa, reseta senha, desbloqueia
+  login, libera "pode criar workspace", dá/retira acesso a workspaces.
+- **Workspaces**: lista com contagens e espaço usado, desativa/reativa, define
+  administrador de workspace sem dono.
+- **Sessões**, **Segurança** (tentativas de login, bloqueio automático de 5
+  falhas/e-mail ou 30/IP em 15 min), **Saúde do sistema** (versão, migrações,
+  banco, armazenamento, ACC, variáveis), **Aviso geral** e **modo manutenção**,
+  **Rotinas** (arquivos órfãos no Blob, backup como branch do Neon — exige
+  `NEON_API_KEY` e `NEON_PROJECT_ID`) e **Auditoria** (só inserção, exporta CSV).
+
+Workspaces são criados por usuários com **pode criar workspace**: quem cria vira
+ADMIN dele e cadastra a equipe em Usuários. O antigo superadmin virou essa
+permissão + acesso ADMIN explícito aos workspaces que já via (migração
+`20261207120000_administrador_plataforma`).
+
 ### Demanda nominal, resposta agregada
 
 O EVT exige "anonimização das contribuições individuais", mas o gestor precisa
