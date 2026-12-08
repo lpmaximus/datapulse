@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { denyUnlessCron } from "@/lib/server/cron-guard";
 import { recalculateAllProjects } from "@/lib/server/dri-service";
 
 export const dynamic = "force-dynamic";
@@ -11,12 +12,8 @@ export const maxDuration = 60;
  * A Vercel envia `Authorization: Bearer $CRON_SECRET` automaticamente.
  */
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  const auth = request.headers.get("authorization");
-
-  if (secret && auth !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
-  }
+  const denied = denyUnlessCron(request, "cron/dri");
+  if (denied) return denied;
 
   try {
     const results = await recalculateAllProjects();

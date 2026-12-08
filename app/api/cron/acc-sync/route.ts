@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { denyUnlessCron } from "@/lib/server/cron-guard";
 import { syncAllAccConnections } from "@/lib/acc/sync";
 
 export const dynamic = "force-dynamic";
@@ -12,12 +13,8 @@ export const maxDuration = 300;
  * que tocou — o cron do DRI cobre os demais.
  */
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  const auth = request.headers.get("authorization");
-
-  if (secret && auth !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
-  }
+  const denied = denyUnlessCron(request, "cron/acc-sync");
+  if (denied) return denied;
 
   try {
     const results = await syncAllAccConnections();
