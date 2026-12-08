@@ -25,10 +25,18 @@ npm run dev
 
 1. Push do repositório e import na Vercel.
 2. **Storage → Neon** — a integração injeta `DATABASE_URL` e `DIRECT_URL` sozinha.
-3. Adicione `CRON_SECRET` (valor aleatório) e `RESPONDENT_SALT` nas env vars.
+3. Adicione `CRON_SECRET` (valor aleatório, **16+ caracteres** — sem ele os crons respondem 503) e `RESPONDENT_SALT` nas env vars.
 4. O `vercel.json` já registra o cron diário de recálculo do DRI (06:00 UTC).
 5. Use **Neon branching** para separar `production` de `preview` — sem isso os
    dados de teste contaminam os do piloto.
+
+### Testes
+
+- `npm test` — testes de unidade (sem banco).
+- `npm run test:isolation` — duas organizações num Postgres real, uma tentando
+  ler e alterar a outra. Exige `TEST_DATABASE_URL` para um banco **local** com
+  "test" no nome (ele é apagado e recriado); no Windows, rode também com
+  `TSX_TSCONFIG_PATH=test/isolation/tsconfig.json`. O CI roda os dois.
 
 ---
 
@@ -84,7 +92,7 @@ projetos e centenas de marcos por dia.
   funções, papéis de acesso e códigos de análise.
 - `/login` e `/account/password` — autenticação e troca de senha.
 - `/settings/acc` — conexão com o Autodesk Construction Cloud e vínculo de projetos.
-- `GET /api/cron/dri` — recálculo diário, protegido por `CRON_SECRET`.
+- `GET /api/cron/dri` — recálculo diário, protegido por `CRON_SECRET` (fail-closed).
 - `GET /api/cron/acc-sync` — sincronização diária com o ACC (roda 1h antes do DRI).
 - `GET /api/acc/authorize` e `/api/acc/callback` — fluxo OAuth do Autodesk.
 
