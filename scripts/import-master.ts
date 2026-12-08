@@ -24,7 +24,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import * as XLSX from "xlsx";
+import { readWorkbook, sheetToGrid, worksheetByName } from "../lib/xlsx-read";
 import { PrismaClient, type Prisma } from "@prisma/client";
 import { hashPassword, generateTemporaryPassword } from "../lib/password";
 import { groupLegacyRevisionsIntoPackages } from "../lib/server/package-service";
@@ -72,27 +72,12 @@ const ACTION_BY_TAG: Record<string, DocumentAction> = {
   CLD: "CANCELLED",
 };
 
-function sheetGrid(wb: XLSX.WorkBook, name: string): unknown[][] {
-  const sheet = wb.Sheets[name];
-  if (!sheet) throw new Error(`A planilha não tem a aba "${name}".`);
-
-  // Sem forçar a origem em A1, o SheetJS devolve as colunas a partir da
-  // primeira preenchida — e nesta planilha a coluna A é vazia, o que jogaria
-  // todos os índices uma casa para a esquerda.
-  const ref = sheet["!ref"];
-  const range = ref ? XLSX.utils.decode_range(ref) : undefined;
-  if (range) {
-    range.s.c = 0;
-    range.s.r = 0;
-  }
-
-  return XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    defval: null,
-    blankrows: true,
-    raw: true,
-    ...(range ? { range: XLSX.utils.encode_range(range) } : {}),
-  });
+/**
+ * Aba como matriz a partir de A1. A coluna A desta planilha é vazia; a leitura
+ * preserva a origem em A1 para os índices de BANCO/ANEXO baterem.
+ */
+function sheetGrid(wb: Awaited<ReturnType<typeof readWorkbook>>, name: string): unknown[][] {
+  return sheetToGrid(worksheetByName(wb, name));
 }
 
 function log(...parts: unknown[]): void {
@@ -132,7 +117,7 @@ async function resolveOrganization(): Promise<{ id: string; name: string }> {
 async function main(): Promise<void> {
   const org = await resolveOrganization();
 
-  const wb = XLSX.read(readFileSync(file), { type: "buffer", cellDates: true });
+  const wb = await readWorkbook(readFileSync(file));
   const plan = parseMaster(
     sheetGrid(wb, "BANCO DADOS"),
     sheetGrid(wb, "ANEXO"),
