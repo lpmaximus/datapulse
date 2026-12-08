@@ -6,13 +6,13 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/authz";
 import { projectIsWritable, READONLY_MESSAGE } from "@/lib/server/project-guard";
 import { Prisma } from "@prisma/client";
-import { storeUsedBytes } from "@/lib/server/files";
+import { remainingFor, sha256OfBlob } from "@/lib/server/files";
 import { projectVisibility } from "@/lib/visibility";
 import {
   ALLOWED_CONTENT_TYPES,
   MAX_FILE_BYTES,
-  ORG_QUOTA_BYTES,
   baseContentType,
+  quotaMessage,
   isBlobPathnameFor,
   formatBytes,
 } from "@/lib/files";
@@ -75,10 +75,18 @@ export async function registerProjectFile(formData: FormData): Promise<FileFormS
   if (blob.size > MAX_FILE_BYTES) return discard(`Arquivo acima de ${formatBytes(MAX_FILE_BYTES)}.`);
   const contentType = baseContentType(blob.contentType);
   if (!ALLOWED_CONTENT_TYPES.includes(contentType)) return discard("Tipo de arquivo não permitido.");
-  // `head` já enxerga este blob: a cota compara o que já estava registrado + este arquivo.
-  if ((await storeUsedBytes()) + blob.size > ORG_QUOTA_BYTES) {
-    return discard("Limite de armazenamento da plataforma atingido.");
+  // A soma usa só o que está registrado no banco; este arquivo ainda não está.
+  const remaining = await remainingFor(orgId);
+  if (blob.size > remaining.bytes) return discard(quotaMessage(remaining.scope));
+
+  // Hash calculado aqui, lendo o próprio blob — nunca o que o navegador informa.
+  let sha256: string | null;
+  try {
+    sha256 = await sha256OfBlob(pathname);
+  } catch {
+    sha256 = null;
   }
+  if (!sha256) return { error: "Não foi possível ler o arquivo enviado. Tente registrar de novo." };
 
   const fileName = str(formData, "fileName") || pathname.split("/").pop() || "arquivo";
   const issuedRaw = str(formData, "issuedAt");
@@ -98,6 +106,7 @@ export async function registerProjectFile(formData: FormData): Promise<FileFormS
         fileName: fileName.slice(0, 200),
         contentType,
         sizeBytes: blob.size,
+        sha256,
         uploadedById: me.id,
       },
     });

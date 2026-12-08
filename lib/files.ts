@@ -7,11 +7,74 @@
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 /**
- * Teto de armazenamento do store inteiro (compartilhado entre organizações). A cota gratuita do Blob é 1 GB e,
- * ao estourar, a Vercel bloqueia o Blob por 30 dias — melhor recusar o envio
- * antes, com folga. Sobe junto com o plano.
+ * Teto do store inteiro (compartilhado entre organizações). A cota gratuita do
+ * Blob é 1 GB e, ao estourar, a Vercel bloqueia o Blob por 30 dias — melhor
+ * recusar antes, com folga. Sobe com o plano: defina BLOB_STORE_CAP_MB na
+ * Vercel ao assinar o armazenamento pago.
  */
-export const ORG_QUOTA_BYTES = 900 * 1024 * 1024;
+export const DEFAULT_STORE_CAP_MB = 900;
+
+/**
+ * Cota padrão por workspace (organização), em MB. Cada organização pode ter a
+ * sua em `Organization.storageQuotaMb`. Ajustável por WORKSPACE_QUOTA_MB.
+ * Valor provisório: a cota definitiva é decisão da etapa 0 do plano do beta.
+ */
+export const DEFAULT_WORKSPACE_QUOTA_MB = 500;
+
+const MB = 1024 * 1024;
+
+function envMb(value: string | undefined, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
+/** Teto do store inteiro, em bytes (só no servidor o env existe; no navegador vale o padrão). */
+export function storeCapBytes(env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {}): number {
+  return envMb(env.BLOB_STORE_CAP_MB, DEFAULT_STORE_CAP_MB) * MB;
+}
+
+/** Cota de um workspace, em bytes: a da organização, ou o padrão da plataforma. */
+export function workspaceQuotaBytes(
+  orgQuotaMb: number | null | undefined,
+  env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {},
+): number {
+  const mb = orgQuotaMb && orgQuotaMb > 0 ? orgQuotaMb : envMb(env.WORKSPACE_QUOTA_MB, DEFAULT_WORKSPACE_QUOTA_MB);
+  return mb * MB;
+}
+
+/** @deprecated use storeCapBytes(). Mantido para telas que mostram o teto. */
+export const ORG_QUOTA_BYTES = DEFAULT_STORE_CAP_MB * MB;
+
+export interface QuotaInput {
+  storeUsed: number;
+  storeCap: number;
+  orgUsed: number;
+  orgQuota: number;
+}
+
+/**
+ * Quanto ainda cabe: o menor entre o que sobra no store da plataforma e o que
+ * sobra na cota do workspace. `scope` diz qual dos dois limita — para a
+ * mensagem de erro apontar o limite certo.
+ */
+export function remainingQuota(q: QuotaInput): { bytes: number; scope: "store" | "workspace" } {
+  const store = q.storeCap - q.storeUsed;
+  const workspace = q.orgQuota - q.orgUsed;
+  return workspace <= store
+    ? { bytes: Math.max(0, workspace), scope: "workspace" }
+    : { bytes: Math.max(0, store), scope: "store" };
+}
+
+export function quotaMessage(scope: "store" | "workspace"): string {
+  return scope === "workspace"
+    ? "Limite de armazenamento do seu workspace atingido. Exclua arquivos antigos ou fale com o suporte para ampliar a cota."
+    : "Limite de armazenamento da plataforma atingido. Fale com o suporte.";
+}
+
+/** SHA-256 em hex minúsculo (64 caracteres). */
+export function isSha256Hex(value: string): boolean {
+  return /^[0-9a-f]{64}$/.test(value);
+}
 
 export const ALLOWED_CONTENT_TYPES = [
   "application/pdf",

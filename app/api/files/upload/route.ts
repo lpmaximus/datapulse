@@ -3,14 +3,8 @@ import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { getCurrentUser } from "@/lib/session";
 import { canManageProjects } from "@/lib/authz";
 import { projectIsWritable, READONLY_MESSAGE } from "@/lib/server/project-guard";
-import { storeUsedBytes } from "@/lib/server/files";
-import {
-  ALLOWED_CONTENT_TYPES,
-  MAX_FILE_BYTES,
-  ORG_QUOTA_BYTES,
-  isBlobPathnameFor,
-  formatBytes,
-} from "@/lib/files";
+import { remainingFor } from "@/lib/server/files";
+import { ALLOWED_CONTENT_TYPES, MAX_FILE_BYTES, isBlobPathnameFor, quotaMessage } from "@/lib/files";
 
 /**
  * Emite o token para o navegador enviar o arquivo direto ao Blob (sem passar
@@ -44,16 +38,12 @@ export async function POST(request: Request): Promise<NextResponse> {
           throw new Error(READONLY_MESSAGE);
         }
 
-        const remaining = ORG_QUOTA_BYTES - (await storeUsedBytes());
-        if (remaining <= 0) {
-          throw new Error(
-            `Limite de armazenamento da plataforma atingido. Exclua arquivos antigos ou fale com o suporte.`,
-          );
-        }
+        const remaining = await remainingFor(user.organizationId);
+        if (remaining.bytes <= 0) throw new Error(quotaMessage(remaining.scope));
 
         return {
           allowedContentTypes: ALLOWED_CONTENT_TYPES,
-          maximumSizeInBytes: Math.min(MAX_FILE_BYTES, remaining),
+          maximumSizeInBytes: Math.min(MAX_FILE_BYTES, remaining.bytes),
           addRandomSuffix: true,
           tokenPayload: JSON.stringify({ userId: user.id, projectId }),
         };
