@@ -453,10 +453,10 @@ export default async function PainelPage({
                           <Td className={clsx("text-center", late ? "font-medium text-st-stuck" : "text-ink-soft")}>
                             {relativeDueLabel(taskDueDate(t), now)}
                           </Td>
-                          <td className="h-px border-r border-line p-0">
+                          <td className="h-px p-0">
                             <PriorityCell value={t.criticality} fill />
                           </td>
-                          <td className="h-px border-r border-line p-0">
+                          <td className="h-px p-0">
                             <TaskStatusCell status={t.status} fill />
                           </td>
                           <Td className="text-center">
@@ -498,7 +498,7 @@ export default async function PainelPage({
                     </summary>
                     <div className="dp-scroll relative overflow-x-auto">
                       <span aria-hidden className={clsx("absolute inset-y-0 left-0 w-1.5 rounded-l-md", tone.bar)} />
-                      <ResizableTable id="home-portfolio" className="w-full border-collapse border-y border-r border-line">
+                      <ResizableTable id="home-portfolio" className="w-full border-collapse border-y border-line">
                         <thead className="bg-surface">
                           <tr>
                             <Th className="min-w-[240px] pl-5">Projeto</Th>

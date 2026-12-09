@@ -200,7 +200,7 @@ function BoardGroup({
             aria-hidden
             className={clsx("absolute inset-y-0 left-0 w-1.5 rounded-l-md", group.tone.bar)}
           />
-          <ResizableTable id="documents-board" className="w-full border-collapse border-y border-r border-line">
+          <ResizableTable id="documents-board" className="w-full border-collapse border-y border-line">
             <thead className="bg-surface">
               <tr>
                 <Th className="w-10 pl-4">
@@ -277,9 +277,9 @@ function BoardGroup({
 
               {/* Rodapé-resumo, como no monday: distribuição de status e janela de prazos. */}
               <tr className="bg-surface">
-                <td colSpan={colsBeforeFormat} className="border-r border-line" />
+                <td colSpan={colsBeforeFormat} />
                 <td
-                  className="border-r border-line px-2 py-2 text-center"
+                  className="px-2 py-2 text-center"
                   title={
                     a1.missing > 0
                       ? `${a1.missing} documento(s) sem formato não entram na soma`
@@ -301,13 +301,13 @@ function BoardGroup({
                     <span className="block text-[10px] text-ink-faint">{a1.missing} sem formato</span>
                   ) : null}
                 </td>
-                <td className="border-r border-line" />
-                <td className="border-r border-line px-2 py-2">
+                <td />
+                <td className="px-2 py-2">
                   <StatusDistribution
                     statuses={revisions.map((r) => (isInProduction(r) ? "PRODUCTION" : r.status))}
                   />
                 </td>
-                <td colSpan={3} className="border-r border-line" />
+                <td colSpan={3} />
                 <td className="px-2 py-2 text-center">
                   {dueDates.length > 0 ? (
                     <span className="inline-flex rounded-full bg-ink px-2.5 py-1 text-xs font-medium text-white tabular-nums">
@@ -413,7 +413,7 @@ function DocumentRow({
         )}
       </Td>
       <Td className="text-center font-mono text-xs">{rev?.name ?? "—"}</Td>
-      <td className="h-px border-r border-line p-0">
+      <td className="h-px p-0">
         {rev ? (
           <DocumentStatusChip
             status={rev.status}

@@ -55,7 +55,7 @@ export function PackageList({ packages }: { packages: PackageListRow[] }) {
                   <span className="truncate text-ink">{p.name}</span>
                 </Td>
                 <Td className="text-ink-soft">{p.marco.name}</Td>
-                <td className="h-px border-r border-line p-0">
+                <td className="h-px p-0">
                   <TaskStatusCell status={p.status} fill />
                 </td>
                 <Td>

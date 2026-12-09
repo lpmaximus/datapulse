@@ -586,10 +586,10 @@ function TaskGroup({
             {t.assignee ? <span className="max-w-[110px] truncate text-ink-soft">{t.assignee.name}</span> : null}
           </span>
         </Td>
-        <td className="h-px border-r border-line p-0">
+        <td className="h-px p-0">
           <TaskStatusCell status={t.status} fill />
         </td>
-        <td className="h-px border-r border-line p-0">
+        <td className="h-px p-0">
           <PriorityCell value={t.criticality} fill />
         </td>
         <Td>{t.kind === "MILESTONE" ? <span className="text-xs text-ink-faint">marco</span> : <ProgressBar value={t.progress} />}</Td>
@@ -646,7 +646,7 @@ function TaskGroup({
           tone === "accent" ? "border-l-accent" : "border-l-st-done",
         )}
       >
-        <ResizableTable id="project-tasks" className="w-full border-collapse border-y border-r border-line">
+        <ResizableTable id="project-tasks" className="w-full border-collapse border-y border-line">
           <thead className="bg-surface">
             <tr>
               <Th className="min-w-[260px] pl-5">Tarefa</Th>

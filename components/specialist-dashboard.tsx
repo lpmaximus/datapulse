@@ -345,10 +345,10 @@ export async function SpecialistDashboard({ user }: { user: SessionUser }) {
                           </Link>
                         </Td>
                         <Td className="text-ink-soft">{t.project.name}</Td>
-                        <td className="h-px border-r border-line p-0">
+                        <td className="h-px p-0">
                           <TaskStatusCell status={t.status} fill />
                         </td>
-                        <td className="h-px border-r border-line p-0">
+                        <td className="h-px p-0">
                           <PriorityCell value={t.criticality} fill />
                         </td>
                         <Td className={late ? "font-medium text-st-stuck" : "text-ink-soft"}>

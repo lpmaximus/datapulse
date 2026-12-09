@@ -249,10 +249,10 @@ export default async function MyWorkPage() {
                         </span>
                       </Td>
                       <Td className="text-ink-soft">{t.project.name}</Td>
-                      <td className="h-px border-r border-line p-0">
+                      <td className="h-px p-0">
                         <TaskStatusCell status={t.status} fill />
                       </td>
-                      <td className="h-px border-r border-line p-0">
+                      <td className="h-px p-0">
                         <PriorityCell value={t.criticality} fill />
                       </td>
                       <Td><ProgressBar value={t.progress} /></Td>
