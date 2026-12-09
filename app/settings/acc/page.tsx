@@ -63,7 +63,7 @@ export default async function AccSettingsPage({
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
           Autodesk Construction Cloud
         </h1>
         <p className="mt-1 max-w-3xl text-sm text-ink-soft">

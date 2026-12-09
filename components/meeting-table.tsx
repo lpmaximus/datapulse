@@ -36,7 +36,7 @@ export function MeetingTable({
     return <Empty>Nenhuma reunião registrada. Cadastre a primeira em "Nova reunião".</Empty>;
   }
   return (
-    <div className="dp-scroll dp-box dp-box-canvas max-h-[30rem] rounded-lg border border-line bg-surface">
+    <div className="dp-scroll dp-box dp-box-canvas max-h-[30rem] rounded-xl border border-line bg-surface shadow-xs">
       <ResizableTable id={showProject ? "meetings-table-portfolio" : "meetings-table"} className="w-full border-collapse">
         <thead className="bg-canvas">
           <tr>

@@ -75,7 +75,7 @@ export default async function MeasurementDocumentsPage({
         <Link href={`/measurements${clientId ? `?client=${clientId}` : ""}`} className="text-xs text-ink-faint hover:text-ink-soft">
           ← Medições
         </Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Situação por documento</h1>
+        <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">Situação por documento</h1>
         <p className="mt-1 text-sm text-ink-soft">
           Cada revisão: se é medível, quanto já foi medido, em qual BM e se foi paga. A primeira revisão é sempre
           medível; as seguintes, só com mudança de escopo acordada com o contratante.
@@ -115,7 +115,7 @@ export default async function MeasurementDocumentsPage({
       {rows.length === 0 ? (
         <Empty>Nenhuma revisão nesta seleção.</Empty>
       ) : (
-        <section className="overflow-x-auto rounded-lg border border-line bg-surface">
+        <section className="overflow-x-auto rounded-xl border border-line bg-surface shadow-xs">
           <table className="w-full text-sm">
             <thead className="bg-canvas text-left text-xs uppercase tracking-wider text-ink-faint">
               <tr>

@@ -17,7 +17,7 @@ export default async function MaintenancePage() {
 
   return (
     <div className="mx-auto max-w-md py-16 text-center">
-      <Logo size={44} className="justify-center" />
+      <Logo size={40} className="items-center" />
       <Card className="mt-6">
         <Wrench className="mx-auto text-ink-soft" size={28} />
         <h1 className="mt-3 text-lg font-semibold text-ink">Sistema em manutenção</h1>

@@ -53,7 +53,7 @@ export function Modal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-4 sm:p-8"
+      className="fixed inset-0 z-50 flex animate-dp-fade-in items-start justify-center bg-navy/40 p-4 backdrop-blur-[4px] sm:p-8"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) close();
       }}
@@ -64,9 +64,9 @@ export function Modal({
         o `sticky` grudava no topo da tela (ignorando o respiro do `p-8`) e o
         conteúdo aparecia por cima/atrás do cabeçalho.
       */}
-      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-line bg-canvas shadow-xl">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-5 py-3">
-          <span className="text-sm font-medium uppercase tracking-wider text-ink-soft">{title}</span>
+      <div className="flex max-h-full w-full max-w-5xl animate-dp-pop-in flex-col overflow-hidden rounded-2xl bg-canvas shadow-lg">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface py-3 pl-5 pr-3.5">
+          <span className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{title}</span>
           <div className="flex items-center gap-3">
             {fullHref ? (
               <Link href={fullHref} className="inline-flex items-center gap-1 text-xs text-accent hover:underline">
@@ -77,9 +77,9 @@ export function Modal({
               type="button"
               onClick={close}
               aria-label="Fechar"
-              className="rounded-md p-1 text-ink-soft hover:bg-canvas hover:text-ink"
+              className="rounded-lg p-1.5 text-ink-soft transition-colors hover:bg-sunken hover:text-ink"
             >
-              <X size={18} />
+              <X size={16} />
             </button>
           </div>
         </div>

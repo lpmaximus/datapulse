@@ -65,7 +65,7 @@ export default async function MeasurementsPage({
     <div className="space-y-6">
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Medições</h1>
+          <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Medições</h1>
           <p className="mt-1 text-sm text-ink-soft">
             Boletins de medição: o que foi feito, medido e pago pelo contratante, em A1 equivalente.
           </p>
@@ -115,7 +115,7 @@ export default async function MeasurementsPage({
         </p>
       ) : null}
 
-      <section className="overflow-hidden rounded-lg border border-line bg-surface">
+      <section className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
         {shown.length === 0 ? (
           <div className="p-4">
             <Empty>
@@ -171,7 +171,7 @@ export default async function MeasurementsPage({
       </section>
 
       {user.role === "ADMIN" ? (
-        <details className="rounded-lg border border-line bg-surface p-4">
+        <details className="rounded-xl border border-line bg-surface shadow-xs p-4">
           <summary className="cursor-pointer text-sm font-medium">
             Emissor padrão do BM: {org?.legalName || org?.name}
             {org?.taxId ? ` · ${org.taxId}` : " · CPF/CNPJ não informado"}

@@ -28,7 +28,7 @@ export function WorkspaceCreateForm() {
       </p>
 
       {state.error ? (
-        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p className="rounded-md border border-st-stuck/25 bg-st-stuck-bg px-3 py-2 text-[13px] text-st-stuck-fg">
           {state.error}
         </p>
       ) : null}

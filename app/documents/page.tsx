@@ -102,9 +102,9 @@ export default async function DocumentsPage({
         </Card>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-line bg-surface">
+      <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
         <div className="px-4 pt-4">
-          <h1 className="text-xl font-semibold tracking-tight">Documentos</h1>
+          <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Documentos</h1>
           <p className="text-sm text-ink-soft">
             Todos os projetos. Documento parado ou em looping antecede o atraso
             da tarefa.

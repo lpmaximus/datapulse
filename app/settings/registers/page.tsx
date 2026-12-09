@@ -151,7 +151,7 @@ export default async function RegistersPage() {
   return (
     <div className="space-y-10">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Cadastros</h1>
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Cadastros</h1>
         <p className="mt-1 max-w-3xl text-sm text-ink-soft">
           Tabelas de referência do sistema. Registros usados em projetos ou
           documentos são <strong>desativados</strong>, nunca excluídos — o

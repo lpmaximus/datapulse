@@ -94,7 +94,7 @@ export default async function MeasurementPage({
           <Link href="/measurements" className="text-xs text-ink-faint hover:text-ink-soft">
             ← Medições
           </Link>
-          <h1 className="mt-1 flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight">
+          <h1 className="mt-1 flex flex-wrap items-center gap-3 text-[22px] font-semibold leading-tight tracking-[-0.02em]">
             <span className="font-mono">{m.code}</span>
             <MeasurementStatusChip status={m.status} />
           </h1>
@@ -204,7 +204,7 @@ export default async function MeasurementPage({
         </div>
       </Card>
 
-      <form action={setClientMeasurementNumber} className="overflow-hidden rounded-lg border border-line bg-surface">
+      <form action={setClientMeasurementNumber} className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
         {hidden}
         <div className="flex flex-wrap items-end gap-3 border-b border-line bg-canvas/60 px-4 py-3">
           <Field label="Nº do BM do contratante" hint="Marque as linhas pagas nesse BM. Vazio limpa o nº.">
@@ -324,7 +324,7 @@ export default async function MeasurementPage({
       {hasAssignee ? (
         <section>
           <SectionTitle hint="repasse interno — não sai no BM do contratante">Por projetista</SectionTitle>
-          <div className="overflow-hidden rounded-lg border border-line bg-surface">
+          <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
             <table className="w-full text-sm">
               <thead className="bg-canvas text-left text-xs uppercase tracking-wider text-ink-faint">
                 <tr>

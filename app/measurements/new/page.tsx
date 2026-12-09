@@ -30,7 +30,7 @@ export default async function NewMeasurementPage({
       <Link href="/measurements" className="text-xs text-ink-faint hover:text-ink-soft">
         ← Medições
       </Link>
-      <h1 className="mt-1 text-2xl font-semibold tracking-tight">Novo boletim de medição</h1>
+      <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">Novo boletim de medição</h1>
     </div>
   );
 

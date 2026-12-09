@@ -206,7 +206,7 @@ export default async function ProjectPage({
           <Link href="/projects" className="text-xs text-ink-faint hover:text-ink-soft">
             ← Projetos
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">{project.name}</h1>
+          <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">{project.name}</h1>
           <p className="mt-1 text-sm text-ink-soft">
             {[
               project.clientRef?.name,
@@ -340,7 +340,7 @@ export default async function ProjectPage({
         <div className="mb-2 flex justify-end">
           <GanttDateNav />
         </div>
-        <div className="overflow-hidden rounded-lg border border-line bg-surface">
+        <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
           <GanttChart
             id="gantt-projeto"
             now={now}

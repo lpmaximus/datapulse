@@ -34,7 +34,7 @@ export default async function WorkspacesPage({
   return (
     <div className="mx-auto max-w-lg py-10">
       <div className="mb-6 text-center">
-        <Logo size={44} className="justify-center" />
+        <Logo size={40} className="items-center" />
         <h1 className="mt-3 text-lg font-semibold text-ink">Escolha o workspace</h1>
         <p className="mt-1 text-sm text-ink-soft">
           {identity.name} · {identity.email}
@@ -42,7 +42,7 @@ export default async function WorkspacesPage({
       </div>
 
       {error === "sem-acesso" ? (
-        <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p className="mb-4 rounded-md border border-st-stuck/25 bg-st-stuck-bg px-3 py-2 text-[13px] text-st-stuck-fg">
           Você não tem acesso a esse workspace.
         </p>
       ) : null}

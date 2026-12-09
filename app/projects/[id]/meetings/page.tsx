@@ -53,7 +53,7 @@ export default async function ProjectMeetingsPage({
           <Link href={`/projects/${project.id}`} className="text-xs text-ink-faint hover:text-ink-soft">
             ← {project.name}
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Reuniões</h1>
+          <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">Reuniões</h1>
           <p className="mt-1 text-sm text-ink-soft">
             Ata de cada reunião de acompanhamento — o que foi discutido e o que ficou pendente.
           </p>

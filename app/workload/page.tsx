@@ -13,7 +13,7 @@ export default async function WorkloadPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Carga da equipe</h1>
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Carga da equipe</h1>
         <p className="mt-1 text-sm text-ink-soft">
           Como está a semana de cada especialista. Clique em um dia para ver o que compõe as horas e
           quais documentos vencem.

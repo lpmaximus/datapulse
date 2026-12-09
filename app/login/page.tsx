@@ -18,21 +18,30 @@ export default async function LoginPage({
   if (await getSessionIdentity()) redirect("/workspaces");
 
   return (
-    <div className="mx-auto max-w-sm py-12">
-      <div className="mb-6 text-center">
-        <Logo size={44} className="justify-center" />
-        <p className="mt-1 text-sm text-ink-soft">
-          Inteligência para projetos em movimento
+    <div className="relative flex min-h-[calc(100vh-3rem)] items-center justify-center">
+      {/* Halo azul discreto atrás do card — o único gradiente do produto. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-1/2 h-[520px] w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(37,99,235,0.14),transparent)]"
+      />
+      <div className="relative w-full max-w-[380px]">
+        <div className="mb-7 flex flex-col items-center text-center">
+          <Logo size={36} />
+          <p className="mt-2.5 text-[13px] text-ink-soft">Inteligência para projetos em movimento</p>
+        </div>
+        {(await isMaintenanceMode()) ? (
+          <p className="mb-4 rounded-lg border border-st-working/25 bg-st-working-bg px-3 py-2 text-center text-[13px] text-st-working-fg">
+            Sistema em manutenção. Só a administração consegue entrar agora.
+          </p>
+        ) : null}
+        <Card className="p-6 shadow-md">
+          <h1 className="mb-5 text-lg font-semibold tracking-[-0.01em] text-ink">Entrar</h1>
+          <LoginForm next={next} />
+        </Card>
+        <p className="mt-5 text-center text-xs text-ink-faint">
+          Acesso por convite. Fale com o administrador da sua organização.
         </p>
       </div>
-      {(await isMaintenanceMode()) ? (
-        <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-center text-sm text-amber-800">
-          Sistema em manutenção. Só a administração consegue entrar agora.
-        </p>
-      ) : null}
-      <Card>
-        <LoginForm next={next} />
-      </Card>
     </div>
   );
 }

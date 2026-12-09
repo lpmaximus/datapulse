@@ -83,13 +83,13 @@ export default async function ProjectFilesPage({
   const kindSuggestions = [...new Set([...FILE_KIND_SUGGESTIONS, ...usedKinds.map((k) => k.kind)])];
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-surface">
+    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
       <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
         <div>
           <Link href={`/projects/${id}`} className="text-xs text-ink-faint hover:text-ink-soft">
             ← {project.name}
           </Link>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight">Arquivos</h1>
+          <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">Arquivos</h1>
           <p className="text-sm text-ink-soft">
             Ordem de serviço, processos SEI, contratos e controles. Acesso restrito a quem enxerga
             este projeto.

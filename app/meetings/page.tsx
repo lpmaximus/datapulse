@@ -71,9 +71,9 @@ export default async function MeetingsPage({
         </Card>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-line bg-surface">
+      <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
         <div className="px-4 pt-4">
-          <h1 className="text-xl font-semibold tracking-tight">Reuniões</h1>
+          <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Reuniões</h1>
           <p className="text-sm text-ink-soft">
             Todos os projetos. Cadastre uma reunião nova de dentro do projeto correspondente.
           </p>

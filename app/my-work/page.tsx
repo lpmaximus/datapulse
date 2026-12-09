@@ -184,7 +184,7 @@ export default async function MyWorkPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Minhas demandas</h1>
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Minhas demandas</h1>
         <p className="mt-1 text-sm text-ink-soft">
           {user.name}
           {user.functionName ? ` · ${user.functionName}` : ""}

@@ -107,7 +107,7 @@ export async function RequestDetail({
         ) : null}
         <div className="mt-1 flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-semibold tracking-tight">{request.description}</h1>
+            <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">{request.description}</h1>
             <RequestStatusCell status={request.status} />
           </div>
           {canEdit ? (

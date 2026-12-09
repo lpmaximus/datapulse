@@ -29,9 +29,9 @@ export default async function SignalsPage({
   const current = layer === "systemic" ? "systemic" : "human";
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-surface">
+    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
       <div className="px-4 pt-4">
-        <h1 className="text-xl font-semibold tracking-tight">Sinais</h1>
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Sinais</h1>
         <p className="text-sm text-ink-soft">
           Camada 2 (percepção humana) e Camada 1 (dados importados), lado a lado.
         </p>

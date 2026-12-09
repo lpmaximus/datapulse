@@ -9,7 +9,7 @@ import { PasswordInput } from "@/components/password-input";
 function SubmitButton() {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" disabled={pending} className="w-full">
+    <Button type="submit" disabled={pending} size="lg" className="w-full">
       {pending ? "Entrando…" : "Entrar"}
     </Button>
   );
@@ -39,7 +39,7 @@ export function LoginForm({ next }: { next?: string }) {
       </Field>
 
       {state.error ? (
-        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p className="rounded-md border border-st-stuck/25 bg-st-stuck-bg px-3 py-2 text-[13px] text-st-stuck-fg">
           {state.error}
         </p>
       ) : null}

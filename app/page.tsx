@@ -314,7 +314,7 @@ export default async function PainelPage({
       {/* ------------------------------ cabeçalho ----------------------------- */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Painel</h1>
+          <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Painel</h1>
           <p className="mt-0.5 text-sm text-ink-soft">
             Onde a carteira vai travar — somente projetos ativos.
           </p>
@@ -323,11 +323,11 @@ export default async function PainelPage({
           <div className="flex flex-wrap items-center gap-2">
             <details className="relative">
               <summary className="list-none [&::-webkit-details-marker]:hidden">
-                <span className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line px-3.5 py-1.5 text-sm font-medium text-ink hover:bg-canvas">
+                <span className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface shadow-xs px-3.5 py-1.5 text-[13px] font-medium text-ink shadow-xs transition-colors hover:border-line-strong hover:bg-canvas">
                   <Plus size={15} /> Nova tarefa <ChevronDown size={14} />
                 </span>
               </summary>
-              <div className="absolute right-0 z-40 mt-1 max-h-72 w-72 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-lg">
+              <div className="absolute right-0 z-40 mt-1 max-h-72 w-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-md">
                 <p className="px-2.5 py-1.5 text-xs text-ink-faint">Em qual projeto?</p>
                 {projects.length === 0 ? (
                   <p className="px-2.5 py-2 text-sm text-ink-faint">Nenhum projeto ativo.</p>
@@ -368,32 +368,32 @@ export default async function PainelPage({
           {/* --------------------------------- KPIs -------------------------------- */}
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
-              tone="bg-st-working text-white"
-              icon={<CircleDot size={20} />}
+              tone="working"
+              icon={<CircleDot size={16} />}
               label="Em andamento"
               value={visibleProjects.length}
               unit={visibleProjects.length === 1 ? "projeto" : "projetos"}
               hint={`${inExecution} tarefa(s) em execução`}
             />
             <KpiCard
-              tone="bg-st-yellow text-ink"
-              icon={<TriangleAlert size={20} />}
+              tone="yellow"
+              icon={<TriangleAlert size={16} />}
               label="Em alerta"
               value={alertProjects.length}
               unit="com DRI ≥ 55"
               hint={`${projectsWithImpediment} projeto(s) com impedimento aberto`}
             />
             <KpiCard
-              tone="bg-st-stuck text-white"
-              icon={<AlertCircle size={20} />}
+              tone="stuck"
+              icon={<AlertCircle size={16} />}
               label="Atrasadas"
               value={overdue.length}
               unit={overdue.length === 1 ? "tarefa" : "tarefas"}
               hint={`${overdueHigh} de prioridade alta ou crítica`}
             />
             <KpiCard
-              tone="bg-st-done text-white"
-              icon={<CheckCircle2 size={20} />}
+              tone="done"
+              icon={<CheckCircle2 size={16} />}
               label="Concluídas no mês"
               value={doneThisMonth.length}
               unit={doneThisMonth.length === 1 ? "entrega" : "entregas"}
@@ -752,7 +752,7 @@ export default async function PainelPage({
             )}
           </Panel>
 
-          <details className="rounded-lg border border-line bg-surface px-4 py-3 text-xs text-ink-soft">
+          <details className="rounded-xl border border-line bg-surface shadow-xs px-4 py-3 text-xs text-ink-soft">
             <summary className="cursor-pointer text-sm font-medium text-ink">Legenda</summary>
             <div className="mt-3 grid gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
@@ -782,6 +782,13 @@ export default async function PainelPage({
   );
 }
 
+const KPI_TONE = {
+  working: { chip: "bg-st-working-bg text-st-working-fg", dot: "bg-st-working" },
+  yellow: { chip: "bg-st-yellow-bg text-st-yellow-fg", dot: "bg-st-yellow" },
+  stuck: { chip: "bg-st-stuck-bg text-st-stuck-fg", dot: "bg-st-stuck" },
+  done: { chip: "bg-st-done-bg text-st-done-fg", dot: "bg-st-done" },
+} as const;
+
 function KpiCard({
   tone,
   icon,
@@ -790,24 +797,28 @@ function KpiCard({
   unit,
   hint,
 }: {
-  tone: string;
+  tone: keyof typeof KPI_TONE;
   icon: React.ReactNode;
   label: string;
   value: number;
   unit: string;
   hint: string;
 }) {
+  const t = KPI_TONE[tone];
   return (
-    <div className={clsx("rounded-lg px-4 py-3.5", tone)}>
-      <div className="flex items-center gap-2 text-sm font-medium">
-        {icon}
-        {label}
+    <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface px-[18px] py-4 shadow-xs">
+      <div className="flex items-center gap-2.5">
+        <span className={clsx("inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg", t.chip)}>
+          {icon}
+        </span>
+        <span className="text-[13px] font-medium text-ink-body">{label}</span>
+        <span className={clsx("ml-auto h-1.5 w-1.5 rounded-full", t.dot)} />
       </div>
-      <p className="mt-1.5 flex items-baseline gap-1.5">
-        <span className="text-3xl font-semibold tabular-nums">{value}</span>
-        <span className="text-sm opacity-90">{unit}</span>
+      <p className="flex items-baseline gap-1.5">
+        <span className="text-[34px] font-semibold leading-none tracking-[-0.02em] text-ink tabular-nums">{value}</span>
+        <span className="text-[13px] text-ink-soft">{unit}</span>
       </p>
-      <p className="mt-0.5 text-xs opacity-90">{hint}</p>
+      <p className="border-t border-sunken pt-2.5 text-xs text-ink-soft">{hint}</p>
     </div>
   );
 }
@@ -824,13 +835,13 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-line bg-surface">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-2.5">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+    <section className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.01em] text-ink">
           {icon}
           {title}
         </h2>
-        {hint ? <span className="text-xs text-ink-faint">{hint}</span> : null}
+        {hint ? <span className="flex-[1_1_200px] text-xs text-ink-faint">{hint}</span> : null}
       </div>
       {children}
     </section>
@@ -840,7 +851,7 @@ function Panel({
 function Legend({ className, label }: { className: string; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className={clsx("h-2.5 w-2.5 rounded-sm", className)} />
+      <span className={clsx("h-2 w-2 rounded-[2px]", className)} />
       {label}
     </span>
   );

@@ -74,7 +74,7 @@ export default async function ProjectDocumentsPage({
 
   return (
     <div className="space-y-8">
-      <div className="overflow-hidden rounded-lg border border-line bg-surface">
+      <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
         <div className="px-4 pt-4">
           <Link
             href={`/projects/${id}`}
@@ -82,7 +82,7 @@ export default async function ProjectDocumentsPage({
           >
             ← {project.name}
           </Link>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight">Documentos</h1>
+          <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">Documentos</h1>
           <p className="text-sm text-ink-soft">
             Cada documento guarda o trâmite completo, da criação à aprovação final.
           </p>

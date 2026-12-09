@@ -217,7 +217,7 @@ export async function TaskDetail({
         <div className="mt-1 flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <KindMark kind={task.kind} />
-            <h1 className="text-2xl font-semibold tracking-tight">{task.name}</h1>
+            <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">{task.name}</h1>
             <TaskStatusCell status={task.status} />
             <PriorityCell value={task.criticality} />
           </div>
@@ -339,7 +339,7 @@ export async function TaskDetail({
           <SectionTitle hint={`${task.children.length} tarefa(s) — status e prazo deste marco vêm delas`}>
             Tarefas do marco
           </SectionTitle>
-          <div className="overflow-hidden rounded-lg border border-line bg-surface">
+          <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
             <ul className="divide-y divide-line">
               {task.children.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
@@ -365,7 +365,7 @@ export async function TaskDetail({
           <SectionTitle hint={`${packageRevisions.length} revisão(ões) — status e prazo deste pacote vêm delas`}>
             Documentos do pacote
           </SectionTitle>
-          <div className="overflow-hidden rounded-lg border border-line bg-surface">
+          <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
             {packageRevisions.length === 0 ? (
               <p className="px-4 py-3 text-sm text-ink-faint">
                 Nenhum documento neste pacote. Cadastre em Documentos escolhendo este pacote.

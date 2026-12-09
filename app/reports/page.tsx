@@ -84,7 +84,7 @@ export default async function ReportsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Relatórios</h1>
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Relatórios</h1>
         <p className="mt-1 text-sm text-ink-soft">
           Variação do DRI na última semana — onde a restrição está se agravando.
         </p>

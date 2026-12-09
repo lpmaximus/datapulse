@@ -17,7 +17,7 @@ export default async function PasswordPage({
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Alterar senha</h1>
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Alterar senha</h1>
         <p className="mt-1 text-sm text-ink-soft">{user.email}</p>
       </div>
 

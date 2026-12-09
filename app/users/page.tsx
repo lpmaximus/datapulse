@@ -173,9 +173,9 @@ export default async function UsersPage({
 
   return (
     <div className="space-y-8">
-      <div className="overflow-hidden rounded-lg border border-line bg-surface">
+      <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
         <div className="px-4 pt-4">
-          <h1 className="text-xl font-semibold tracking-tight">Usuários</h1>
+          <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Usuários</h1>
           <p className="text-sm text-ink-soft">
             Quem acessa a plataforma e o que cada um pode fazer. Terceirizados
             (projetistas) não acessam — só respondem por tarefas e são cobrados.

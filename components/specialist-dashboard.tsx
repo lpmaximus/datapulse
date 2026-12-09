@@ -202,7 +202,7 @@ export async function SpecialistDashboard({ user }: { user: SessionUser }) {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Painel</h1>
+          <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Painel</h1>
           <p className="mt-0.5 text-sm text-ink-soft">
             {user.name}
             {user.functionName ? ` · ${user.functionName}` : ""} — seus projetos e o que você faz nos dos outros.

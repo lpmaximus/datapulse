@@ -115,7 +115,7 @@ export default async function NewMeetingPage({
         >
           {prefill ? `← Reunião anterior (${prefill.previousLabel})` : `← Reuniões de ${project.name}`}
         </Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+        <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">
           {prefill ? "Nova reunião de acompanhamento" : "Nova reunião"}
         </h1>
         <p className="mt-1 text-sm text-ink-soft">

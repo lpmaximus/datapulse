@@ -45,7 +45,7 @@ export function FormPanel({
         {open ? "Fechar formulário" : label}
       </Button>
       {open ? (
-        <div className="rounded-lg border border-line bg-surface p-5">{children}</div>
+        <div className="rounded-xl border border-line bg-surface shadow-xs p-5">{children}</div>
       ) : null}
     </div>
   );

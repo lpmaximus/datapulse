@@ -63,7 +63,7 @@ export default async function EditProjectPage({
         <Link href={`/projects/${id}`} className="text-xs text-ink-faint hover:text-ink-soft">
           ← {project.name}
         </Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Editar projeto</h1>
+        <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">Editar projeto</h1>
       </div>
 
       <Card>
