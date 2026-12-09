@@ -42,7 +42,7 @@ export function ImportForm({ projectId }: { projectId: string }) {
           <input
             type="file"
             name="file"
-            accept=".csv,.txt,.xlsx,.xls"
+            accept=".csv,.txt,.xlsx"
             required
             className={inputClass}
           />

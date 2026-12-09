@@ -30,6 +30,10 @@ model Organization {
   legalName String?
   taxId     String?
 
+  /// Cota de armazenamento do workspace em MB. Vazio = padrão da plataforma
+  /// (WORKSPACE_QUOTA_MB, ver lib/files.ts).
+  storageQuotaMb Int?
+
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1392,6 +1396,10 @@ model ProjectFile {
   contentType String
   /// Tamanho lido do blob no registro — não confia no que o navegador informa.
   sizeBytes   Int
+  /// SHA-256 (hex) calculado no servidor a partir do blob, no registro. Base
+  /// do arquivo imutável: a verificação e o selo apontam para este hash.
+  /// Vazio só em arquivos anteriores a 12/2026 (ver scripts/backfill-file-hashes.ts).
+  sha256      String?
 
   uploadedById String?
   uploadedBy   User?   @relation("FileUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
@@ -1399,6 +1407,7 @@ model ProjectFile {
 
   @@index([organizationId])
   @@index([projectId, createdAt])
+  @@index([organizationId, sha256])
 }
 
 enum TimeCategory {

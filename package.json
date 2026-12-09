@@ -14,7 +14,9 @@
     "import:master": "tsx scripts/import-master.ts",
     "import:mpp": "tsx scripts/import-mpp.ts",
     "acc:explore": "tsx --env-file=.env scripts/acc-explore.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test:db:prepare": "node scripts/test-db-prepare.mjs",
+    "test:isolation": "node scripts/test-db-prepare.mjs && node --import tsx --import ./test/isolation/register.mjs --test --test-concurrency=1 test/isolation/isolation.test.mts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -22,23 +24,26 @@
   "dependencies": {
     "@prisma/client": "^6.19.3",
     "@react-pdf/renderer": "^4.9.0",
+    "@sentry/nextjs": "^11.24.0",
     "@vercel/blob": "^2.8.0",
     "clsx": "^2.1.1",
     "exceljs": "^4.4.0",
     "lucide-react": "^0.400.0",
-    "next": "^15.5.23",
+    "next": "^15.5.29",
     "papaparse": "^5.6.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "recharts": "^2.15.4",
-    "xlsx": "^0.18.5"
+    "recharts": "^2.15.4"
   },
   "devDependencies": {
+    "@prisma/adapter-pg": "6.19.3",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.2.0",
     "@types/papaparse": "^5.5.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
+    "pg": "^8.23.1",
     "postcss": "^8.5.26",
     "prisma": "^6.19.3",
     "tailwindcss": "^4.3.3",

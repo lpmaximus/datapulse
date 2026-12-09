@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser, canManageProjects } from "@/lib/authz";
 import { isProjectWritable } from "@/lib/tasks";
 import { projectVisibility } from "@/lib/visibility";
-import { orgUsedBytes } from "@/lib/server/files";
+import { orgQuotaBytes, orgUsedBytes } from "@/lib/server/files";
 import { deleteProjectFile } from "@/app/actions/project-files";
 import { ReadOnlyBanner } from "@/components/task-ui";
 import { Empty } from "@/components/ui";
@@ -13,7 +13,7 @@ import { ResizableTable, Th, Td, Toolbar } from "@/components/table-ui";
 import { DeleteButton } from "@/components/delete-button";
 import { ProjectFileDialog } from "@/components/project-file-dialog";
 import { formatDate } from "@/lib/format";
-import { FILE_KIND_SUGGESTIONS, ORG_QUOTA_BYTES, formatBytes } from "@/lib/files";
+import { FILE_KIND_SUGGESTIONS, formatBytes } from "@/lib/files";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +38,7 @@ export default async function ProjectFilesPage({
   const term = q?.trim();
   const like = term ? { contains: term, mode: "insensitive" as const } : null;
 
-  const [files, used, usedKinds] = await Promise.all([
+  const [files, used, usedKinds, quota] = await Promise.all([
     prisma.projectFile.findMany({
       where: {
         projectId: id,
@@ -77,6 +77,7 @@ export default async function ProjectFilesPage({
           select: { kind: true },
         })
       : Promise.resolve([] as { kind: string }[]),
+    manage ? orgQuotaBytes(user.organizationId) : Promise.resolve(0),
   ]);
 
   const canUpload = manage && isProjectWritable(project.status);
@@ -181,8 +182,7 @@ export default async function ProjectFilesPage({
 
       {manage ? (
         <p className="border-t border-line px-4 py-3 text-xs text-ink-faint">
-          Sua organização usa {formatBytes(used)} · limite compartilhado da plataforma:{" "}
-          {formatBytes(ORG_QUOTA_BYTES)}.
+          Seu workspace usa {formatBytes(used)} de {formatBytes(quota)}.
         </p>
       ) : null}
     </div>

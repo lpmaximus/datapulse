@@ -1,7 +1,7 @@
 "use server";
 
 import Papa from "papaparse";
-import * as XLSX from "xlsx";
+import { firstWorksheet, readWorkbook, sheetToRecords, XLSX_FILE_PATTERN } from "@/lib/xlsx-read";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { parseRows, type ParsedRow } from "@/lib/parse-systemic";
@@ -9,6 +9,8 @@ import { recalculateProjectDRI } from "@/lib/server/dri-service";
 import { normalizeHeader } from "@/lib/parse-systemic";
 import { requireRole } from "@/lib/authz";
 import { projectIsWritable, READONLY_MESSAGE } from "@/lib/server/project-guard";
+
+class UnsupportedFormatError extends Error {}
 
 export interface ImportState {
   ok?: boolean;
@@ -19,7 +21,7 @@ export interface ImportState {
   detectedColumns?: Record<string, string | null>;
 }
 
-function toRecords(buffer: Buffer, filename: string): Record<string, unknown>[] {
+async function toRecords(buffer: Buffer, filename: string): Promise<Record<string, unknown>[]> {
   const isCsv = /\.(csv|txt)$/i.test(filename);
 
   if (isCsv) {
@@ -34,9 +36,11 @@ function toRecords(buffer: Buffer, filename: string): Record<string, unknown>[] 
     return parsed.data;
   }
 
-  const wb = XLSX.read(buffer, { type: "buffer", cellDates: true });
-  const sheet = wb.Sheets[wb.SheetNames[0]];
-  return XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: null });
+  if (!XLSX_FILE_PATTERN.test(filename)) {
+    throw new UnsupportedFormatError();
+  }
+  const wb = await readWorkbook(buffer);
+  return sheetToRecords(firstWorksheet(wb));
 }
 
 /**
@@ -65,8 +69,11 @@ export async function importSystemicSignals(
   let records: Record<string, unknown>[];
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
-    records = toRecords(buffer, file.name);
-  } catch {
+    records = await toRecords(buffer, file.name);
+  } catch (err) {
+    if (err instanceof UnsupportedFormatError) {
+      return { error: "Formato não aceito. Salve a planilha como .xlsx (o .xls antigo não é lido) ou CSV." };
+    }
     return { error: "Não consegui ler o arquivo. Confirme que é um CSV ou XLSX válido." };
   }
 

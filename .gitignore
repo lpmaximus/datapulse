@@ -16,3 +16,6 @@ out/
 
 # Cronograma real de cliente (MS Project) — nunca versionar
 examples/*.mpp.xml
+
+# Cliente Prisma dos testes de isolamento (gerado por scripts/test-db-prepare.mjs)
+test/.prisma-client/
