@@ -1,13 +1,25 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import { AppShell } from "@/components/top-nav";
 import { getCurrentUser } from "@/lib/session";
 import { getActiveNotice } from "@/lib/server/system-settings";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
+// Geist + Geist Mono (SIL OFL), auto-hospedadas. O subconjunto latin já cobre
+// os acentos do português (U+00C0–00FF).
+const geist = localFont({
+  src: [
+    { path: "./fonts/geist-latin-gyByhwUx.woff2", weight: "100 900", style: "normal" },
+  ],
+  variable: "--font-geist",
+  display: "swap",
+});
+
+const geistMono = localFont({
+  src: [
+    { path: "./fonts/geist-mono-latin-or3nQ6H-.woff2", weight: "100 900", style: "normal" },
+  ],
+  variable: "--font-geist-mono",
   display: "swap",
 });
 
@@ -25,12 +37,12 @@ export default async function RootLayout({
   const [user, notice] = await Promise.all([getCurrentUser(), getActiveNotice()]);
 
   return (
-    <html lang="pt-BR" className={inter.variable}>
+    <html lang="pt-BR" className={`${geist.variable} ${geistMono.variable}`}>
       <body className="min-h-screen bg-frame font-sans text-ink antialiased">
         {notice ? (
           <div
             role="status"
-            className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900"
+            className="border-b border-st-working/30 bg-st-working-bg px-4 py-2 text-center text-[13px] text-st-working-fg"
           >
             {notice}
           </div>

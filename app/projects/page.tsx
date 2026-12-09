@@ -76,9 +76,9 @@ export default async function ProjectsPage({
   const drafts = projects.filter((p) => !summarize(p).hasData);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-surface">
+    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
-        <h1 className="text-xl font-semibold tracking-tight">Projetos</h1>
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Projetos</h1>
         <Link href="/projects/new">
           <Button>
             <Plus size={15} />

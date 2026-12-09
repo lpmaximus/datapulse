@@ -184,7 +184,7 @@ export default async function MyWorkPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Minhas demandas</h1>
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Minhas demandas</h1>
         <p className="mt-1 text-sm text-ink-soft">
           {user.name}
           {user.functionName ? ` · ${user.functionName}` : ""}
@@ -249,10 +249,10 @@ export default async function MyWorkPage() {
                         </span>
                       </Td>
                       <Td className="text-ink-soft">{t.project.name}</Td>
-                      <td className="h-px border-r border-line p-0">
+                      <td className="h-px p-0">
                         <TaskStatusCell status={t.status} fill />
                       </td>
-                      <td className="h-px border-r border-line p-0">
+                      <td className="h-px p-0">
                         <PriorityCell value={t.criticality} fill />
                       </td>
                       <Td><ProgressBar value={t.progress} /></Td>

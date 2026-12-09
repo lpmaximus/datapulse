@@ -128,7 +128,7 @@ export default async function HoursPage({
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Minhas horas</h1>
+          <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">Minhas horas</h1>
           <p className="mt-1 text-sm text-ink-soft">
             Lance com antecedência o que vai consumir seu tempo (reuniões, visitas, coordenação,
             tarefas) e ajuste o realizado depois. Capacidade de {DAILY_CAPACITY_HOURS} h por dia útil.

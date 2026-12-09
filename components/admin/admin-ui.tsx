@@ -23,7 +23,7 @@ export function toLocalInput(value: Date | null | undefined): string {
 export function PageHeader({ title, description }: { title: string; description?: string }) {
   return (
     <div className="mb-6">
-      <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+      <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink">{title}</h1>
       {description ? <p className="mt-1 max-w-3xl text-sm text-ink-soft">{description}</p> : null}
     </div>
   );
@@ -53,7 +53,7 @@ export function StatusPill({
 
 export function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
-    <div className="rounded-lg border border-line bg-surface p-4">
+    <div className="rounded-xl border border-line bg-surface shadow-xs p-4">
       <p className="text-xs uppercase tracking-wider text-ink-soft">{label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{value}</p>
       {hint ? <p className="mt-0.5 text-xs text-ink-faint">{hint}</p> : null}
@@ -63,7 +63,7 @@ export function Stat({ label, value, hint }: { label: string; value: React.React
 
 export function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+    <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-xs">
       <table className="w-full text-sm">
         <thead className="border-b border-line bg-canvas text-left text-xs uppercase tracking-wider text-ink-soft">
           <tr>

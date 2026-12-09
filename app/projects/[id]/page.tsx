@@ -206,7 +206,7 @@ export default async function ProjectPage({
           <Link href="/projects" className="text-xs text-ink-faint hover:text-ink-soft">
             ← Projetos
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">{project.name}</h1>
+          <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">{project.name}</h1>
           <p className="mt-1 text-sm text-ink-soft">
             {[
               project.clientRef?.name,
@@ -340,7 +340,7 @@ export default async function ProjectPage({
         <div className="mb-2 flex justify-end">
           <GanttDateNav />
         </div>
-        <div className="overflow-hidden rounded-lg border border-line bg-surface">
+        <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
           <GanttChart
             id="gantt-projeto"
             now={now}
@@ -586,10 +586,10 @@ function TaskGroup({
             {t.assignee ? <span className="max-w-[110px] truncate text-ink-soft">{t.assignee.name}</span> : null}
           </span>
         </Td>
-        <td className="h-px border-r border-line p-0">
+        <td className="h-px p-0">
           <TaskStatusCell status={t.status} fill />
         </td>
-        <td className="h-px border-r border-line p-0">
+        <td className="h-px p-0">
           <PriorityCell value={t.criticality} fill />
         </td>
         <Td>{t.kind === "MILESTONE" ? <span className="text-xs text-ink-faint">marco</span> : <ProgressBar value={t.progress} />}</Td>
@@ -646,7 +646,7 @@ function TaskGroup({
           tone === "accent" ? "border-l-accent" : "border-l-st-done",
         )}
       >
-        <ResizableTable id="project-tasks" className="w-full border-collapse border-y border-r border-line">
+        <ResizableTable id="project-tasks" className="w-full border-collapse border-y border-line">
           <thead className="bg-surface">
             <tr>
               <Th className="min-w-[260px] pl-5">Tarefa</Th>

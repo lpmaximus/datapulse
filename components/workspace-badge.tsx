@@ -50,7 +50,7 @@ export function WorkspaceBadge({
   if (editing) {
     return (
       <form action={formAction} className="space-y-1">
-        <div className="flex items-center gap-1 rounded-md border border-accent px-1.5 py-1">
+        <div className="flex items-center gap-1 rounded-[10px] border border-accent bg-surface px-1.5 py-1 shadow-[0_0_0_3px_rgba(37,99,235,0.18)]">
           <input
             ref={inputRef}
             name="name"
@@ -89,23 +89,26 @@ export function WorkspaceBadge({
 
   const body = (
     <>
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent text-[11px] font-bold text-white">
+      <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[7px] bg-navy text-[11px] font-bold text-white">
         {initials(name)}
       </span>
-      <span className="truncate text-sm font-medium text-ink">{name}</span>
-      {canSwitch ? <ChevronsUpDown size={14} className="ml-auto shrink-0 text-ink-soft" /> : null}
+      <span className="min-w-0 flex-1">
+        <span className="block text-[11px] leading-[14px] text-ink-faint">Área de trabalho</span>
+        <span className="block truncate text-[13px] font-medium text-ink">{name}</span>
+      </span>
+      {canSwitch ? <ChevronsUpDown size={14} strokeWidth={1.75} className="shrink-0 text-ink-soft" /> : null}
     </>
   );
-  const box = "flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2";
+  const box = "flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-[7px]";
 
   return (
-    <div className="group flex items-center rounded-md border border-line">
+    <div className="group flex items-center rounded-[10px] border border-line bg-white/60 shadow-xs transition-colors hover:bg-surface">
       {canSwitch ? (
         <Link
           href="/workspaces"
           title="Trocar de workspace"
           onClick={onNavigate}
-          className={clsx(box, "rounded-md hover:bg-canvas")}
+          className={clsx(box, "rounded-[10px]")}
         >
           {body}
         </Link>
@@ -118,9 +121,9 @@ export function WorkspaceBadge({
           onClick={() => setEditing(true)}
           aria-label="Renomear workspace"
           title="Renomear workspace"
-          className="mr-1 shrink-0 rounded p-1.5 text-ink-soft hover:bg-canvas hover:text-ink"
+          className="mr-1 shrink-0 rounded-md p-1.5 text-ink-faint opacity-0 transition-opacity hover:bg-sunken hover:text-ink focus:opacity-100 group-hover:opacity-100"
         >
-          <Pencil size={13} />
+          <Pencil size={13} strokeWidth={1.75} />
         </button>
       ) : null}
     </div>

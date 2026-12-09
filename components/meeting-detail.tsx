@@ -142,7 +142,7 @@ export async function MeetingDetail({
         </div>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-semibold tracking-tight">{meeting.title || meeting.subject || "Reunião"}</h1>
+            <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">{meeting.title || meeting.subject || "Reunião"}</h1>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5 text-xs font-medium text-ink">
               <span className={clsx("h-2 w-2 rounded-full", MEETING_STATE_COLOR[state])} />
               {MEETING_STATE_LABEL[state]}

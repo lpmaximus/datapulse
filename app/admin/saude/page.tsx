@@ -104,7 +104,7 @@ export default async function AdminHealthPage() {
         <Card>
           <SectionTitle hint="mais recentes">Migrações do banco</SectionTitle>
           {failedMigrations.length ? (
-            <p className="mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p className="mb-2 rounded-md border border-st-stuck/25 bg-st-stuck-bg px-3 py-2 text-[13px] text-st-stuck-fg">
               {failedMigrations.length} migração(ões) iniciada(s) e não concluída(s). Rode `npx prisma migrate status`.
             </p>
           ) : null}

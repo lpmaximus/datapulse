@@ -47,7 +47,7 @@ export function Toolbar({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1 px-1 py-3">
+    <div className="flex flex-wrap items-center gap-1.5 px-1 py-3">
       {leftSlot ? <div className="mr-2 flex items-center">{leftSlot}</div> : null}
 
       <label className="group relative flex items-center">
@@ -66,10 +66,10 @@ export function Toolbar({
             timer.current = setTimeout(() => push(v), 300);
           }}
           className={clsx(
-            "rounded-md border py-1.5 pl-8 pr-3 text-sm text-ink transition-[width,border-color] placeholder:text-ink-soft focus:outline-none",
+            "h-[30px] rounded-lg border pl-8 pr-3 text-[13px] text-ink transition-[width,border-color,box-shadow] duration-[180ms] placeholder:text-ink-faint focus:outline-none",
             value
-              ? "w-72 border-accent bg-surface"
-              : "w-32 border-transparent bg-transparent hover:bg-canvas focus:w-72 focus:border-accent focus:bg-surface",
+              ? "w-72 border-accent bg-surface shadow-[0_0_0_3px_rgba(37,99,235,0.18)]"
+              : "w-40 border-line bg-surface shadow-xs hover:border-line-strong focus:w-72 focus:border-accent focus:shadow-[0_0_0_3px_rgba(37,99,235,0.18)]",
           )}
         />
       </label>
@@ -78,7 +78,7 @@ export function Toolbar({
         type="button"
         aria-label="Atualizar"
         onClick={() => router.refresh()}
-        className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-ink-soft hover:bg-canvas hover:text-ink"
+        className="flex h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink-soft transition-colors hover:bg-sunken hover:text-ink"
       >
         <RefreshCw size={14} className={clsx(pending && "animate-spin text-accent")} />
         Atualizar
@@ -335,8 +335,8 @@ export function Th({
       defaultWidth={parseDefaultWidth(className)}
       resizable={resizable}
       className={clsx(
-        "whitespace-nowrap border-b border-r border-line px-3 py-2 text-[13px] font-normal text-ink-soft last:border-r-0",
-        align === "right" ? "text-right" : "text-center",
+        "whitespace-nowrap border-b border-line bg-canvas px-3 py-2 text-xs font-medium text-ink-soft",
+        align === "right" ? "text-right" : "text-left",
         className,
       )}
     >
@@ -357,7 +357,7 @@ export function Td({
   return (
     <td
       className={clsx(
-        "overflow-hidden text-ellipsis whitespace-nowrap border-r border-line px-3 py-2 text-sm text-ink last:border-r-0",
+        "overflow-hidden text-ellipsis whitespace-nowrap px-3 py-2 text-[13px] text-ink",
         align === "right" ? "text-right tabular-nums" : "text-left",
         className,
       )}
@@ -375,16 +375,16 @@ export function RowCheckbox() {
     <input
       type="checkbox"
       onClick={(e) => e.stopPropagation()}
-      className="h-3.5 w-3.5 rounded border-line-strong text-accent accent-blue-600"
+      className="h-3.5 w-3.5 rounded-[4px] border-line-strong accent-[#2563eb]"
     />
   );
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  ACTIVE: "bg-green-500",
-  PAUSED: "bg-ink-faint",
-  CLOSED: "bg-ink",
-  ERROR: "bg-red-500",
+  ACTIVE: "bg-st-done",
+  PAUSED: "bg-st-gray",
+  CLOSED: "bg-navy",
+  ERROR: "bg-st-stuck",
   NEW: "bg-accent",
 };
 
@@ -398,7 +398,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function StatusDot({ status }: { status: keyof typeof STATUS_LABEL }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm text-ink-soft">
+    <span className="inline-flex items-center gap-1.5 text-[13px] text-ink-body">
       <span className={clsx("h-1.5 w-1.5 rounded-full", STATUS_STYLE[status])} />
       {STATUS_LABEL[status]}
     </span>
@@ -475,9 +475,9 @@ export function CollapsibleGroup({
     <>
       <tr
         onClick={() => setOpen((v) => !v)}
-        className="cursor-pointer border-b border-line hover:bg-canvas"
+        className="cursor-pointer border-b border-line transition-colors hover:bg-canvas"
       >
-        <td colSpan={99} className="px-3 py-2.5 text-sm font-medium text-st-purple">
+        <td colSpan={99} className="px-3 py-2.5 text-[13px] font-medium text-st-purple-fg">
           <span className="inline-flex items-center gap-1.5">
             <ChevronDown
               size={16}

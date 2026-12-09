@@ -1,29 +1,34 @@
 @import "tailwindcss";
 
 /*
- * Identidade visual DataPulse: azul principal #2563EB, navy #0F172A,
- * cinzas slate e status semânticos (sucesso, atenção, crítico, alerta).
- * Tipografia Inter.
+ * Identidade visual DataPulse (design system dez/2026): navy #0B1736 +
+ * azul #2563EB da logo repaginada, neutros slate frios, status em pílulas
+ * suaves. Tipografia Geist (interface) + Geist Mono (scores, códigos, %).
  */
 @theme {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-  --color-frame: #eef2f8;
-  --color-canvas: #f6f8fc;
+  --color-frame: #f5f7fb;
+  --color-canvas: #fafbfd;
   --color-surface: #ffffff;
-  --color-line: #e2e8f0;
-  --color-line-strong: #cbd5e1;
-  --color-ink: #0f172a;
+  --color-sunken: #eef2f7;
+  --color-line: #e3e8ef;
+  --color-line-strong: #cdd5e0;
+  --color-ink: #0b1736;
+  --color-ink-body: #334155;
   --color-ink-soft: #64748b;
   --color-ink-faint: #94a3b8;
   --color-accent: #2563eb;
-  --color-accent-soft: #dbeafe;
+  --color-accent-soft: #dbe7fe;
+  --color-accent-subtle: #eff5ff;
   --color-accent-strong: #1d4ed8;
   --color-brand-secondary: #3b82f6;
   --color-brand-light: #60a5fa;
-  --color-navy: #0f172a;
+  --color-navy: #0b1736;
+  --color-navy-800: #172649;
 
-  /* Status sólidos (célula colorida inteira) */
+  /* Status sólidos (pontos, barras, quadros densos) */
   --color-st-done: #10b981;
   --color-st-working: #f59e0b;
   --color-st-stuck: #ef4444;
@@ -36,17 +41,70 @@
   --color-st-yellow: #facc15;
   --color-st-production: #14b8a6;
 
+  /* Status suaves (pílula: fundo tingido + texto forte do mesmo tom) */
+  --color-st-done-bg: #e7f8f1;
+  --color-st-done-fg: #047857;
+  --color-st-working-bg: #fef4e2;
+  --color-st-working-fg: #b45309;
+  --color-st-stuck-bg: #fdecec;
+  --color-st-stuck-fg: #b91c1c;
+  --color-st-alert-bg: #fff0e5;
+  --color-st-alert-fg: #c2410c;
+  --color-st-blue-bg: #eaf2ff;
+  --color-st-blue-fg: #1d4ed8;
+  --color-st-purple-bg: #f2eefe;
+  --color-st-purple-fg: #6d28d9;
+  --color-st-gray-bg: #f1f4f8;
+  --color-st-gray-fg: #475569;
+  --color-st-cancelled-bg: #f3f1ef;
+  --color-st-cancelled-fg: #57534e;
+  --color-st-dark-bg: #eceff3;
+  --color-st-dark-fg: #334155;
+  --color-st-yellow-bg: #fef9db;
+  --color-st-yellow-fg: #a16207;
+  --color-st-production-bg: #e3f7f5;
+  --color-st-production-fg: #0f766e;
+
   /* Prioridade (escala azul → navy, separada do status) */
   --color-pr-low: #60a5fa;
   --color-pr-medium: #2563eb;
   --color-pr-high: #1e3a8a;
-  --color-pr-critical: #0f172a;
+  --color-pr-critical: #0b1736;
+
+  /* Raios: 4 checkbox · 6 pílula · 8 controles · 12 cards · 14 superfície · 16 modal */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+
+  /* Sombras frias, em tom navy */
+  --shadow-xs: 0 1px 2px rgba(11, 23, 54, 0.05);
+  --shadow-sm: 0 1px 2px rgba(11, 23, 54, 0.04), 0 1px 4px rgba(11, 23, 54, 0.05);
+  --shadow-md: 0 4px 12px -2px rgba(11, 23, 54, 0.08), 0 2px 4px rgba(11, 23, 54, 0.04);
+  --shadow-lg: 0 16px 40px -8px rgba(11, 23, 54, 0.18), 0 4px 10px rgba(11, 23, 54, 0.06);
+  --shadow-xl: 0 16px 40px -8px rgba(11, 23, 54, 0.18), 0 4px 10px rgba(11, 23, 54, 0.06);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-dp-fade-in: dp-fade-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-dp-pop-in: dp-pop-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes dp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes dp-pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
 }
 
 html,
 body {
   background-color: var(--color-frame);
   color: var(--color-ink);
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -58,12 +116,29 @@ body {
   background: var(--color-accent-soft);
 }
 
+/* Foco visível padrão: borda azul + anel de 3px a 18% */
+:where(input, select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+}
+:where(button, a):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+}
+
+/* Algarismos tabulares em tabelas */
+table td,
+table th {
+  font-variant-numeric: tabular-nums;
+}
+
 /* Faixas do DRI — mesma escala usada em lib/dri.ts */
 .band-low {
   --band: #10b981;
 }
 .band-watch {
-  --band: #f59e0b;
+  --band: #facc15;
 }
 .band-high {
   --band: #fb923c;
@@ -79,7 +154,7 @@ body {
   width: 34px;
   height: 20px;
   border-radius: 9999px;
-  background: #cbd5e1;
+  background: #cdd5e0;
   position: relative;
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -131,7 +206,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--color-surface);
+  background: var(--color-canvas);
 }
 .dp-box-canvas thead th {
   background: var(--color-canvas);
@@ -142,4 +217,14 @@ body {
   bottom: 0;
   z-index: 5;
   background: var(--color-surface);
+}
+
+/* Ícones Lucide com traço 1,75 (o padrão da biblioteca é 2) */
+svg.lucide {
+  stroke-width: 1.75;
+}
+
+/* Linhas de tabela: hover em tom canvas */
+tbody > tr {
+  transition: background-color 120ms;
 }

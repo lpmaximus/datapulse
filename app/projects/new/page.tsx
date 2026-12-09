@@ -30,7 +30,7 @@ export default async function NewProjectPage({
         <Link href="/projects" className="text-xs text-ink-faint hover:text-ink-soft">
           ← Projetos
         </Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Novo projeto</h1>
+        <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">Novo projeto</h1>
         <p className="mt-1 text-sm text-ink-soft">
           O DRI só aparece depois que houver tarefas e sinais — comece pelo básico.
         </p>

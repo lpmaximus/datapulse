@@ -2,7 +2,6 @@ import Link from "next/link";
 import clsx from "clsx";
 import { Diamond, Lock } from "lucide-react";
 import {
-  PRIORITY_COLOR,
   PRIORITY_LABEL,
   PROJECT_STATUS_LABEL,
   SCHEDULE_COLOR,
@@ -14,69 +13,51 @@ import {
   type ScheduleHealth,
   type TaskStatus,
 } from "@/lib/tasks";
+import { PriorityMark, StatusPill } from "@/components/ui";
 import { REQUEST_STATUS_COLOR, REQUEST_STATUS_LABEL, type RequestStatus } from "@/lib/requests";
 import type { DeadlineChangeRow } from "@/types/models";
 
-/** Célula de status em cor sólida. `fill` ocupa a célula da tabela inteira. */
+/** Status da tarefa em pílula suave. `fill` centraliza na célula da tabela. */
 export function TaskStatusCell({ status, fill = false }: { status: TaskStatus; fill?: boolean }) {
   return (
-    <span
-      className={clsx(
-        "inline-flex items-center justify-center text-xs font-medium text-white",
-        fill ? "h-full min-h-9 w-full px-2" : "min-w-[104px] rounded-sm px-2 py-1",
-        TASK_STATUS_COLOR[status] ?? "bg-st-gray",
-      )}
-    >
+    <StatusPill tone={TASK_STATUS_COLOR[status] ?? "bg-st-gray"} fill={fill}>
       {TASK_STATUS_LABEL[status] ?? status}
-    </span>
+    </StatusPill>
   );
 }
 
+/** Prioridade em barras (escala azul → navy), separada da cor de status. */
 export function PriorityCell({ value, fill = false }: { value: Priority; fill?: boolean }) {
-  return (
-    <span
-      className={clsx(
-        "inline-flex items-center justify-center text-xs font-medium text-white",
-        fill ? "h-full min-h-9 w-full px-2" : "min-w-[76px] rounded-sm px-2 py-1",
-        PRIORITY_COLOR[value] ?? "bg-pr-medium",
-      )}
-    >
-      {value === "CRITICAL" ? "⚠ " : ""}
-      {PRIORITY_LABEL[value] ?? value}
-    </span>
-  );
+  return <PriorityMark value={value} label={PRIORITY_LABEL[value] ?? value} fill={fill} />;
 }
 
 export function ScheduleChip({ health }: { health: ScheduleHealth }) {
-  return (
-    <span
-      className={clsx(
-        "inline-flex min-w-[96px] items-center justify-center rounded-sm px-2 py-1 text-xs font-medium",
-        health === "WATCH" ? "text-ink" : "text-white",
-        SCHEDULE_COLOR[health],
-      )}
-    >
-      {SCHEDULE_LABEL[health]}
-    </span>
-  );
+  return <StatusPill tone={SCHEDULE_COLOR[health]}>{SCHEDULE_LABEL[health]}</StatusPill>;
 }
 
 export function ProgressBar({ value, className }: { value: number | null; className?: string }) {
   if (value == null) return <span className="text-ink-faint">—</span>;
   return (
     <span className={clsx("flex min-w-[110px] items-center gap-2", className)}>
-      <span className="h-2 flex-1 overflow-hidden rounded-full bg-line">
+      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-sunken">
         <span
-          className={clsx("block h-full rounded-full", value >= 100 ? "bg-st-done" : "bg-accent")}
+          className={clsx("block h-full rounded-full transition-[width] duration-[180ms]", value >= 100 ? "bg-st-done" : "bg-accent")}
           style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
         />
       </span>
-      <span className="w-9 text-right text-xs tabular-nums text-ink-soft">{value}%</span>
+      <span className="w-9 text-right font-mono text-xs tabular-nums text-ink-soft">{value}%</span>
     </span>
   );
 }
 
-const AVATAR_TONES = ["bg-st-purple", "bg-accent", "bg-st-done", "bg-pr-high", "bg-st-working", "bg-st-dark"];
+const AVATAR_TONES = [
+  "bg-st-purple-bg text-st-purple-fg",
+  "bg-st-blue-bg text-st-blue-fg",
+  "bg-st-done-bg text-st-done-fg",
+  "bg-accent-soft text-pr-high",
+  "bg-st-working-bg text-st-working-fg",
+  "bg-st-production-bg text-st-production-fg",
+];
 
 export function Avatar({ name, size = 28 }: { name: string | null | undefined; size?: number }) {
   if (!name) {
@@ -104,7 +85,7 @@ export function Avatar({ name, size = 28 }: { name: string | null | undefined; s
       title={name}
       style={{ width: size, height: size }}
       className={clsx(
-        "inline-flex shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white",
+        "inline-flex shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ring-2 ring-surface",
         AVATAR_TONES[h % AVATAR_TONES.length],
       )}
     >
@@ -136,20 +117,23 @@ export function ReadOnlyBanner({
 }) {
   if (status === "ACTIVE") return null;
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line-strong bg-canvas px-4 py-3 text-sm text-ink-soft">
-      <Lock size={16} className="shrink-0 text-ink" />
+    <div
+      role="status"
+      className="flex flex-wrap items-start gap-2.5 rounded-lg border border-st-gray/25 bg-st-gray-bg px-3.5 py-2.5 text-[13px] leading-5 text-ink-body"
+    >
+      <Lock size={16} className="mt-0.5 shrink-0 text-ink" />
       <span>
         <strong className="text-ink">Projeto {PROJECT_STATUS_LABEL[status].toLowerCase()}</strong> —
         somente leitura. Tarefas, documentos e avaliações ficam visíveis como
         histórico, mas não aceitam alterações e saem do Painel e das demandas.
       </span>
       {canReactivate && status === "PAUSED" && projectId ? (
-        <Link href="/projects" className="ml-auto text-accent hover:underline">
+        <Link href="/projects" className="ml-auto font-medium text-accent hover:underline">
           Reativar em Projetos
         </Link>
       ) : null}
       {status === "CLOSED" && projectId ? (
-        <Link href={`/projects/${projectId}/close`} className="ml-auto text-accent hover:underline">
+        <Link href={`/projects/${projectId}/close`} className="ml-auto font-medium text-accent hover:underline">
           {canReactivate ? "Ver termo ou reabrir" : "Ver termo de encerramento"}
         </Link>
       ) : null}
@@ -186,14 +170,9 @@ export function StackedBar({
 
 export function RequestStatusCell({ status }: { status: RequestStatus }) {
   return (
-    <span
-      className={clsx(
-        "inline-flex min-w-[92px] items-center justify-center rounded-sm px-2 py-1 text-xs font-medium text-white",
-        REQUEST_STATUS_COLOR[status] ?? "bg-st-gray",
-      )}
-    >
+    <StatusPill tone={REQUEST_STATUS_COLOR[status] ?? "bg-st-gray"}>
       {REQUEST_STATUS_LABEL[status] ?? status}
-    </span>
+    </StatusPill>
   );
 }
 

@@ -22,7 +22,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="-mx-6 -my-6 flex min-h-screen">
       <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-surface px-3 py-4 md:flex">
         <div className="mb-1 px-2">
-          <Logo size={28} />
+          <Logo size={24} />
         </div>
         <p className="mb-4 px-3 text-xs font-medium uppercase tracking-wider text-ink-faint">
           Administração da plataforma

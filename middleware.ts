@@ -18,6 +18,9 @@ const PUBLIC_PREFIXES = [
   "/api/cron",
   "/_next",
   "/favicon",
+  // Logo e ícone: precisam carregar na tela de login, antes da sessão.
+  "/brand/",
+  "/icon",
 ];
 
 export function middleware(request: NextRequest) {

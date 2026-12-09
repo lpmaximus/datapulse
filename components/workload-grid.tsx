@@ -237,7 +237,7 @@ export async function WorkloadGrid({
               ? "Nenhum sinal na semana."
               : `${totalSignals} de ${rows.length} com sinais — use como pauta de conversa com o especialista, não como cobrança.`}
           </p>
-          <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+          <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-xs">
             <ResizableTable id="workload-grid" className="w-full min-w-[820px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-ink-faint">

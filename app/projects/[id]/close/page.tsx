@@ -55,7 +55,7 @@ export default async function ProjectClosurePage({ params }: { params: Promise<{
         <Link href={`/projects/${project.id}`} className="text-xs text-ink-faint hover:text-ink-soft">
           ← {project.name}
         </Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+        <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">
           {closing ? "Encerrar projeto" : "Termo de encerramento"}
         </h1>
         <p className="mt-1 text-sm text-ink-soft">

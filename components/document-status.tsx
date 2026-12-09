@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { StatusPill } from "@/components/ui";
 import {
   PRODUCTION_LABEL,
   STATUS_LABEL,
@@ -12,8 +13,8 @@ export type DisplayStatus = DocumentStatus | "PRODUCTION";
 const PRODUCTION_COLOR = "bg-st-production";
 
 /**
- * Cor sólida por status, no padrão da coluna "Status" do monday.com.
- * A mesma tabela alimenta a barra de distribuição no rodapé dos grupos.
+ * Tom de cor por status. A pílula suave usa o par -bg/-fg do mesmo tom; a
+ * barra de distribuição no rodapé dos grupos usa a cor sólida.
  */
 export const STATUS_COLOR: Record<DocumentStatus, string> = {
   DRAFT: "bg-st-blue",
@@ -46,36 +47,25 @@ export function DocumentStatusChip({
   status: DocumentStatus;
   /** Rascunho sem pacote: mostra "Em produção" em vez de "Emitida". */
   inProduction?: boolean;
-  /** Ocupa a célula inteira, como no quadro do monday. */
+  /** Centraliza a pílula na célula da tabela. */
   fill?: boolean;
   /** Avanço da produção (0–100); só aparece no selo "Em produção". */
   progress?: number;
 }) {
   const showProgress = status === "DRAFT" && inProduction && progress != null;
+  const tone =
+    status === "DRAFT" && inProduction ? PRODUCTION_COLOR : STATUS_COLOR[status] ?? STATUS_COLOR.DRAFT;
   return (
-    <span
+    <StatusPill
+      tone={tone}
+      fill={fill}
+      strike={status === "CANCELLED"}
+      progress={showProgress ? progress : undefined}
       title={showProgress ? `Em produção — ${progress}% elaborado` : undefined}
-      className={clsx(
-        "relative inline-flex items-center justify-center overflow-hidden text-xs font-medium text-white",
-        fill ? "h-full w-full px-2 py-2" : "min-w-[96px] px-2 py-1",
-        status === "CANCELLED" && "line-through",
-        status === "DRAFT" && inProduction
-          ? PRODUCTION_COLOR
-          : STATUS_COLOR[status] ?? STATUS_COLOR.DRAFT,
-      )}
     >
-      {showProgress ? (
-        <span
-          aria-hidden
-          className="absolute inset-y-0 left-0 bg-white/25"
-          style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
-        />
-      ) : null}
-      <span className="relative">
-        {revisionStatusLabel(status, inProduction)}
-        {showProgress ? <span className="tabular-nums"> · {progress}%</span> : null}
-      </span>
-    </span>
+      {revisionStatusLabel(status, inProduction)}
+      {showProgress ? <span className="tabular-nums"> · {progress}%</span> : null}
+    </StatusPill>
   );
 }
 
@@ -86,10 +76,10 @@ export function StuckBadge({ days }: { days: number | null }) {
     <span
       title={`Em análise há ${days} dia(s)`}
       className={clsx(
-        "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset",
         days >= 21
-          ? "border-red-200 bg-red-50 text-red-700"
-          : "border-orange-200 bg-orange-50 text-orange-700",
+          ? "bg-st-stuck-bg text-st-stuck-fg ring-st-stuck/25"
+          : "bg-st-alert-bg text-st-alert-fg ring-st-alert/25",
       )}
     >
       parado há {days} dia(s)
@@ -100,13 +90,13 @@ export function StuckBadge({ days }: { days: number | null }) {
 /** Barra segmentada com a proporção de cada status — rodapé do grupo. */
 export function StatusDistribution({ statuses }: { statuses: DisplayStatus[] }) {
   if (statuses.length === 0) {
-    return <span className="block h-6 w-full rounded-sm bg-line" />;
+    return <span className="block h-2 w-full rounded-full bg-sunken" />;
   }
   const counts = new Map<DisplayStatus, number>();
   for (const s of statuses) counts.set(s, (counts.get(s) ?? 0) + 1);
 
   return (
-    <span className="flex h-6 w-full overflow-hidden rounded-sm">
+    <span className="flex h-2 w-full gap-px overflow-hidden rounded-full">
       {STATUS_ORDER.filter((s) => counts.has(s)).map((s) => {
         const n = counts.get(s)!;
         return (

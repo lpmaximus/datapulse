@@ -62,7 +62,7 @@ export default async function EditMeasurementPage({ params }: { params: Promise<
         <Link href={`/measurements/${m.id}`} className="text-xs text-ink-faint hover:text-ink-soft">
           ← {m.code}
         </Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Editar {m.code}</h1>
+        <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">Editar {m.code}</h1>
         {m.status !== "DRAFT" ? (
           <p className="mt-2 rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-800">
             Este BM está <b>{MEASUREMENT_STATUS_LABEL[m.status]}</b>. A edição corrige o lançamento e mantém a situação

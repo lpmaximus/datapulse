@@ -325,7 +325,7 @@ export function MeasurementForm({
       {defaults.measurementId ? <input type="hidden" name="measurementId" value={defaults.measurementId} /> : null}
       <input type="hidden" name="clientId" value={clientId} />
 
-      <div className="grid gap-4 rounded-lg border border-line bg-surface p-5 sm:grid-cols-3">
+      <div className="grid gap-4 rounded-xl border border-line bg-surface shadow-xs p-5 sm:grid-cols-3">
         <Field label="Cliente">
           <input value={clientName} readOnly className={inputClass + " bg-canvas"} />
         </Field>
@@ -376,7 +376,7 @@ export function MeasurementForm({
         </div>
       </div>
 
-      <section className="rounded-lg border border-line bg-surface">
+      <section className="rounded-xl border border-line bg-surface shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold">Documentos (formatos)</h2>
@@ -610,7 +610,7 @@ export function MeasurementForm({
         )}
       </section>
 
-      <section className="rounded-lg border border-line bg-surface p-4">
+      <section className="rounded-xl border border-line bg-surface shadow-xs p-4">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h2 className="text-sm font-semibold">Outros</h2>
@@ -674,7 +674,7 @@ export function MeasurementForm({
         )}
       </section>
 
-      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-surface px-5 py-3 shadow-sm">
+      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-surface shadow-xs px-5 py-3 shadow-sm">
         <div className="flex flex-wrap gap-6 text-sm">
           <span>
             <span className="text-ink-faint">A1 eq medido </span>
