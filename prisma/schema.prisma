@@ -1459,6 +1459,14 @@ enum MarkupColor {
   GREEN
 }
 
+/// Tipo de linha da marcação.
+enum MarkupLineStyle {
+  SOLID
+  DASHED
+  DOTTED
+  DASHDOT
+}
+
 /// Situação de uma marcação: aberta (analista), atendida ou não atendida
 /// (resposta da projetista).
 enum MarkupStatus {
@@ -1492,6 +1500,7 @@ model DocumentMarkup {
   color       MarkupColor @default(RED)
   /// Espessura do traço em pontos do PDF (acompanha o zoom); nulo = padrão.
   strokeWidth Float?
+  lineStyle   MarkupLineStyle @default(SOLID)
   /// { points: [[x, y], ...] } em pontos do PDF.
   geometry Json
   comment  String
