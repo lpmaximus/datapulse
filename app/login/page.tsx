@@ -41,6 +41,11 @@ export default async function LoginPage({
         <p className="mt-5 text-center text-xs text-ink-faint">
           Acesso por convite. Fale com o administrador da sua organização.
         </p>
+        <p className="mt-2 text-center text-xs text-ink-faint">
+          <a href="/termos" className="underline">Termos de Uso</a>
+          {" · "}
+          <a href="/privacidade" className="underline">Política de Privacidade</a>
+        </p>
       </div>
     </div>
   );

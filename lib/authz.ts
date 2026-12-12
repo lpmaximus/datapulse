@@ -74,6 +74,9 @@ export async function requireUser(returnTo?: string): Promise<SessionUser> {
   if (user.mustChangePassword) {
     redirect("/account/password?required=1");
   }
+  if (user.needsLegalAcceptance) {
+    redirect(returnTo ? `/termos/aceite?next=${encodeURIComponent(returnTo)}` : "/termos/aceite");
+  }
   return user;
 }
 
