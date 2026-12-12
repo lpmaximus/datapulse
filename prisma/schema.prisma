@@ -723,6 +723,12 @@ model User {
   /// Acessos a workspaces além da organização de origem (`organizationId`).
   workspaceMemberships OrganizationMember[]
 
+  /// Versão dos Termos de Uso e da Política de Privacidade aceita por último
+  /// (ver lib/legal.ts). Diferente da versão vigente → tela de aceite.
+  legalAcceptedVersion String?
+  legalAcceptedAt      DateTime?
+  legalAcceptances     LegalAcceptance[]
+
   isActive  Boolean  @default(true)
   lastLoginAt DateTime?
   createdAt DateTime @default(now())
@@ -1688,6 +1694,25 @@ model AuditLog {
   @@index([createdAt])
   @@index([action])
   @@index([actorId])
+}
+
+/// Registro de cada aceite dos Termos de Uso e da Política de Privacidade.
+/// Só INSERT: é a prova do aceite (quem, qual versão, quando, de onde).
+/// Sobrevive à exclusão do usuário (cópia do e-mail).
+model LegalAcceptance {
+  id         String   @id @default(cuid())
+  acceptedAt DateTime @default(now())
+
+  userId    String?
+  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userEmail String
+
+  version   String
+  ip        String?
+  userAgent String?
+
+  @@index([userId])
+  @@index([version])
 }
 
 /// Tentativa de login (sucesso ou falha). Base do bloqueio temporário e da

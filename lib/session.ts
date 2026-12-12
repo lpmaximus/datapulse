@@ -7,6 +7,7 @@ import {
   type WorkspaceAccess,
 } from "@/lib/workspaces";
 import { isMaintenanceMode } from "@/lib/server/system-settings";
+import { needsLegalAcceptance } from "@/lib/legal";
 
 export const SESSION_COOKIE = "dp_session";
 const SESSION_TTL_DAYS = 14;
@@ -66,6 +67,8 @@ export interface SessionUser {
   role: "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE";
   functionName: string | null;
   mustChangePassword: boolean;
+  /// Ainda não aceitou a versão vigente dos Termos/Privacidade (lib/legal.ts).
+  needsLegalAcceptance: boolean;
   /// Multi-tenant: toda consulta de dados de negócio filtra por isto.
   organizationId: string;
   organizationName: string;
@@ -87,6 +90,7 @@ const SESSION_USER_SELECT = {
   organization: { select: { name: true, isActive: true } },
   isActive: true,
   mustChangePassword: true,
+  legalAcceptedVersion: true,
   workspaceMemberships: { select: { organizationId: true, role: true } },
 } as const;
 
@@ -191,6 +195,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     role,
     functionName: user.function?.name ?? null,
     mustChangePassword: user.mustChangePassword,
+    needsLegalAcceptance: needsLegalAcceptance(user.legalAcceptedVersion),
     organizationId: activeId,
     organizationName,
     canCreateWorkspace: user.canCreateWorkspace,
