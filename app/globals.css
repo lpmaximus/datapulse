@@ -228,3 +228,36 @@ svg.lucide {
 tbody > tr {
   transition: background-color 120ms;
 }
+
+/*
+ * Cursor de "clicável". O Tailwind 4 deixa <button> com a seta padrão; aqui
+ * todo elemento clicável mostra a mão, e o desabilitado mostra o bloqueio.
+ * Fica em @layer base: qualquer classe utilitária (cursor-grab etc.) vence.
+ */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  summary,
+  select:not(:disabled),
+  label[for],
+  label:has(> input[type="checkbox"]:not(:disabled)),
+  label:has(> input[type="radio"]:not(:disabled)),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="file"]:not(:disabled),
+  input[type="date"]:not(:disabled)::-webkit-calendar-picker-indicator,
+  input[type="submit"]:not(:disabled),
+  input[type="button"]:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
