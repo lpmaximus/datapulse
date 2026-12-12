@@ -14,6 +14,10 @@ const SESSION_COOKIE = "dp_session";
 const PUBLIC_PREFIXES = [
   "/login",
   "/manutencao",
+  // Termos e privacidade são públicos (link na tela de login). A página de
+  // aceite confere a sessão por conta própria.
+  "/termos",
+  "/privacidade",
   "/api/acc/callback",
   "/api/cron",
   "/_next",

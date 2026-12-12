@@ -41,6 +41,8 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
       canCreateWorkspace: true,
       mustChangePassword: true,
       lastLoginAt: true,
+      legalAcceptedVersion: true,
+      legalAcceptedAt: true,
       loginUnlockedAt: true,
       createdAt: true,
       organizationId: true,
@@ -89,7 +91,8 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
         {user.mustChangePassword ? <StatusPill tone="warn">Senha provisória</StatusPill> : null}
         {blocked ? <StatusPill tone="bad">Login bloqueado</StatusPill> : null}
         <span className="text-xs text-ink-soft">
-          Cadastrado em {stamp(user.createdAt)} · último acesso {stamp(user.lastLoginAt)}
+          Cadastrado em {stamp(user.createdAt)} · último acesso {stamp(user.lastLoginAt)} · termos{" "}
+          {user.legalAcceptedVersion ? `aceitos em ${stamp(user.legalAcceptedAt)} (versão ${user.legalAcceptedVersion})` : "não aceitos"}
         </span>
       </div>
 
