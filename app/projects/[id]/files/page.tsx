@@ -13,7 +13,7 @@ import { ResizableTable, Th, Td, Toolbar } from "@/components/table-ui";
 import { DeleteButton } from "@/components/delete-button";
 import { ProjectFileDialog } from "@/components/project-file-dialog";
 import { formatDate } from "@/lib/format";
-import { FILE_KIND_SUGGESTIONS, formatBytes } from "@/lib/files";
+import { FILE_KIND_SUGGESTIONS, baseContentType, formatBytes } from "@/lib/files";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +64,7 @@ export default async function ProjectFilesPage({
         issuedAt: true,
         note: true,
         fileName: true,
+        contentType: true,
         sizeBytes: true,
         createdAt: true,
         uploadedBy: { select: { name: true } },
@@ -136,14 +137,20 @@ export default async function ProjectFilesPage({
               {files.map((f) => (
                 <tr key={f.id} className="group border-b border-line hover:bg-canvas">
                   <Td>
-                    <a
-                      href={`/api/files/${f.id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-medium hover:text-accent"
-                    >
-                      {f.title}
-                    </a>
+                    {baseContentType(f.contentType) === "application/pdf" ? (
+                      <Link href={`/projects/${project.id}/files/${f.id}`} className="font-medium hover:text-accent">
+                        {f.title}
+                      </Link>
+                    ) : (
+                      <a
+                        href={`/api/files/${f.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium hover:text-accent"
+                      >
+                        {f.title}
+                      </a>
+                    )}
                     {f.note ? <p className="text-xs text-ink-faint">{f.note}</p> : null}
                   </Td>
                   <Td>{f.kind}</Td>
