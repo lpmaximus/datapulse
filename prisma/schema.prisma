@@ -919,6 +919,10 @@ model DocumentRevision {
 
   status DocumentStatus @default(DRAFT)
 
+  /// Emissão final direta ao cliente depois da aprovação (R00 ou numérica):
+  /// sem ciclo interno e sem trava; entregue com PDF + original (DELIVERED).
+  directIssue Boolean @default(false)
+
   /// Revisão nascida com o ciclo interno (autorrevisão P1 + verificação P2).
   /// Falso no legado anterior ao fluxo de 12/12 e em projeto com o ciclo desligado.
   internalReview Boolean        @default(false)
@@ -1099,6 +1103,10 @@ enum DocumentAction {
   VERIFICATION_APPROVED
   /// ...ou reprova (volta à autorrevisão).
   VERIFICATION_REJECTED
+  /// Emissão final direta entregue ao cliente no sistema (PDF + original).
+  DELIVERED
+  /// Nova revisão aberta por reabertura do cliente (ou reativação do cancelado).
+  REOPENED
 }
 
 /// Etapa do ciclo interno de uma revisão com a projetista.
@@ -1546,6 +1554,8 @@ model ProjectFile {
 enum RevisionFileRole {
   ISSUE
   COMMENTED
+  /// Arquivo original (DWG ou outro) entregue com a emissão final.
+  ORIGINAL
 }
 
 enum MarkupKind {

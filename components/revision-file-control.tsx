@@ -6,7 +6,7 @@ import { upload } from "@vercel/blob/client";
 import { FileText, Paperclip, RefreshCw, Trash2 } from "lucide-react";
 import { registerRevisionFile, removeRevisionFile } from "@/app/actions/revision-files";
 import { MAX_FILE_BYTES, blobPrefix, formatBytes, safeBlobName } from "@/lib/files";
-import { REVISION_FILE_CONTENT_TYPE, revisionBlobName, type RevisionFileRole } from "@/lib/revision-files";
+import { REVISION_FILE_CONTENT_TYPE, contentTypeFor, revisionBlobName, type RevisionFileRole } from "@/lib/revision-files";
 
 export interface RevisionFileInfo {
   id: string;
@@ -27,6 +27,7 @@ export function RevisionFileControl({
   canAttach,
   canRemove,
   emptyLabel,
+  newVersion,
 }: {
   projectId: string;
   revisionId: string;
@@ -36,6 +37,8 @@ export function RevisionFileControl({
   canRemove: boolean;
   /** Texto quando não há arquivo e não se pode anexar (ex.: "sem PDF"). */
   emptyLabel?: string;
+  /** Anexar cria uma versão nova (autorrevisão) em vez de trocar. */
+  newVersion?: boolean;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -43,11 +46,13 @@ export function RevisionFileControl({
   const [error, setError] = useState<string | null>(null);
   const [removing, startRemove] = useTransition();
   const busy = progress !== null || removing;
-  const attachLabel = role === "ISSUE" ? "Anexar PDF da revisão" : "Anexar PDF comentado";
+  const attachLabel =
+    role === "ISSUE" ? "Anexar PDF da revisão" : role === "ORIGINAL" ? "Anexar arquivo original (DWG ou outro)" : "Anexar PDF comentado";
+  const isOriginal = role === "ORIGINAL";
 
   async function send(f: File) {
     setError(null);
-    if (f.type !== REVISION_FILE_CONTENT_TYPE && !f.name.toLowerCase().endsWith(".pdf")) {
+    if (!isOriginal && f.type !== REVISION_FILE_CONTENT_TYPE && !f.name.toLowerCase().endsWith(".pdf")) {
       return setError("Envie um arquivo PDF.");
     }
     if (f.size > MAX_FILE_BYTES) return setError(`Arquivo acima de ${formatBytes(MAX_FILE_BYTES)}.`);
@@ -58,7 +63,7 @@ export function RevisionFileControl({
         f,
         {
           access: "private",
-          contentType: REVISION_FILE_CONTENT_TYPE,
+          contentType: contentTypeFor(role),
           handleUploadUrl: "/api/files/upload",
           clientPayload: JSON.stringify({ revisionId, role }),
           onUploadProgress: ({ percentage }) => setProgress(Math.round(percentage)),
@@ -81,7 +86,7 @@ export function RevisionFileControl({
   }
 
   function remove() {
-    if (!confirm("Remover este PDF?")) return;
+    if (!confirm(isOriginal ? "Remover o arquivo original?" : "Remover este PDF?")) return;
     startRemove(async () => {
       const fd = new FormData();
       fd.set("revisionId", revisionId);
@@ -99,7 +104,7 @@ export function RevisionFileControl({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {file ? (
           <a
-            href={`/projects/${projectId}/files/${file.id}`}
+            href={isOriginal ? `/api/files/${file.id}?download=1` : `/projects/${projectId}/files/${file.id}`}
             className="inline-flex max-w-[260px] items-center gap-1 text-xs font-medium text-ink hover:text-accent"
             title={`Abrir ${file.fileName}`}
           >
@@ -114,7 +119,7 @@ export function RevisionFileControl({
         {canAttach ? (
           <button type="button" className={link} disabled={busy} onClick={() => input.current?.click()}>
             {file ? <RefreshCw size={12} /> : <Paperclip size={12} />}
-            {progress !== null ? `Enviando… ${progress}%` : file ? "Trocar" : attachLabel}
+            {progress !== null ? `Enviando… ${progress}%` : file ? (newVersion ? "Anexar versão corrigida" : "Trocar") : attachLabel}
           </button>
         ) : null}
         {file && canRemove ? (
@@ -125,7 +130,7 @@ export function RevisionFileControl({
         <input
           ref={input}
           type="file"
-          accept="application/pdf,.pdf"
+          accept={isOriginal ? undefined : "application/pdf,.pdf"}
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];

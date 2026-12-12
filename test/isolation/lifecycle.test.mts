@@ -243,9 +243,43 @@ test("ciclo de vida completo: A com ciclo interno → comentada → B → aprova
   const apr = await prisma.analysisCode.findFirstOrThrow({ where: { organizationId: org.id, tag: "APR" } });
   assert.deepEqual(await docs.recordAnalysis({}, fd({ revisionId: B.id, analysisCodeId: apr.id })), { ok: true });
 
-  // 1ª aprovação: a próxima é R00.
+  // 1ª aprovação: a próxima é a R00, emissão final direta (sem ciclo interno).
   assert.deepEqual(await docs.createRevision({}, fd({ documentId: doc.id })), { ok: true });
-  assert.ok(await prisma.documentRevision.findFirst({ where: { documentId: doc.id, name: "R00" } }));
+  const R00 = await prisma.documentRevision.findFirstOrThrow({ where: { documentId: doc.id, name: "R00" } });
+  assert.equal(R00.directIssue, true);
+  assert.equal(R00.internalReview, false);
+  assert.equal((await rev(B.id))!.status, "SUPERSEDED");
+
+  // Não vai para análise: é entregue, com PDF + original e o tipo do cliente.
+  as(p1);
+  assert.match((await docs.submitRevision({}, fd({ revisionId: R00.id, packageId: pack.id }))).error ?? "", /Entregar ao cliente/);
+  const ifc = await prisma.issueType.findUniqueOrThrow({ where: { clientId_code: { clientId: client.id, code: "IFC" } } });
+  assert.match((await docs.deliverRevision({}, fd({ revisionId: R00.id, issueTypeId: ifc.id }))).error ?? "", /PDF/);
+  await attachIssue(R00.id, 0);
+  assert.match((await docs.deliverRevision({}, fd({ revisionId: R00.id, issueTypeId: ifc.id }))).error ?? "", /original/);
+  await prisma.projectFile.create({
+    data: {
+      organizationId: org.id, projectId: project.id, title: "DES-001 R00 — original", kind: "Arquivo original",
+      pathname: `projetos/${project.id}/rev-${R00.id}-original-des.dwg`, fileName: "des.dwg",
+      contentType: "application/octet-stream", sizeBytes: 10, sha256: sha("dwg"),
+      revisionId: R00.id, revisionRole: "ORIGINAL", revisionRound: 0,
+    },
+  });
+  assert.deepEqual(await docs.deliverRevision({}, fd({ revisionId: R00.id, issueTypeId: ifc.id })), { ok: true });
+  const r00 = (await rev(R00.id))!;
+  assert.equal(r00.status, "APPROVED");
+  assert.equal(r00.issueTypeCode, "IFC");
+
+  // Reabertura pelo cliente: exige motivo; R01 volta ao ciclo completo.
+  as(admin);
+  assert.match((await docs.createRevision({}, fd({ documentId: doc.id }))).error ?? "", /motivo da reabertura/);
+  assert.deepEqual(await docs.createRevision({}, fd({ documentId: doc.id, reason: "Cliente achou erro na cota" })), { ok: true });
+  const R01 = await prisma.documentRevision.findFirstOrThrow({ where: { documentId: doc.id, name: "R01" } });
+  assert.equal(R01.directIssue, false);
+  assert.equal(R01.internalReview, true);
+  const reopened = await prisma.documentTransition.findFirstOrThrow({ where: { revisionId: R01.id } });
+  assert.equal(reopened.action, "REOPENED");
+  assert.match(reopened.comment ?? "", /Cliente achou erro/);
 
   // Histórico do ciclo interno registrado.
   const actions = (await prisma.documentTransition.findMany({ where: { revisionId: A.id }, orderBy: { createdAt: "asc" } })).map(
@@ -271,4 +305,25 @@ test("projeto com o ciclo desligado: revisão vai direto ao cliente", async () =
   assert.equal(r.internalReview, false);
   as(p1);
   assert.deepEqual(await docs.submitRevision({}, fd({ revisionId: r.id, packageId: pk.id })), { ok: true });
+});
+
+test("cancelamento exige motivo; reativar exige motivo", async () => {
+  as(admin);
+  const can = await prisma.analysisCode.create({
+    data: { organizationId: org.id, tag: "CLD", name: "Cancelado", effect: "CANCELS", sortOrder: 3 },
+  });
+  const solo = await prisma.project.create({
+    data: { organizationId: org.id, name: "Projeto cancelamento", managerId: admin.id, internalReview: false },
+  });
+  const mc = await prisma.milestone.create({ data: { projectId: solo.id, name: "Marco c" } });
+  const pk = await prisma.milestone.create({ data: { projectId: solo.id, name: "Pacote c", type: "Pacote de revisão", parentId: mc.id } });
+  await docs.createDocument({}, fd({ projectId: solo.id, name: "Lista" }));
+  const d = await prisma.document.findFirstOrThrow({ where: { projectId: solo.id } });
+  const r = await prisma.documentRevision.findFirstOrThrow({ where: { documentId: d.id } });
+  assert.deepEqual(await docs.submitRevision({}, fd({ revisionId: r.id, packageId: pk.id })), { ok: true });
+  assert.match((await docs.recordAnalysis({}, fd({ revisionId: r.id, analysisCodeId: can.id }))).error ?? "", /motivo do cancelamento/);
+  assert.deepEqual(await docs.recordAnalysis({}, fd({ revisionId: r.id, analysisCodeId: can.id, comment: "Escopo retirado" })), { ok: true });
+  assert.match((await docs.createRevision({}, fd({ documentId: d.id }))).error ?? "", /reativação/);
+  assert.deepEqual(await docs.createRevision({}, fd({ documentId: d.id, reason: "Escopo voltou" })), { ok: true });
+  assert.ok(await prisma.documentRevision.findFirst({ where: { documentId: d.id, name: "B" } }));
 });

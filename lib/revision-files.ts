@@ -13,9 +13,16 @@
  *   exigem PDF.
  */
 
-export type RevisionFileRole = "ISSUE" | "COMMENTED";
+export type RevisionFileRole = "ISSUE" | "COMMENTED" | "ORIGINAL";
 
 export const REVISION_FILE_CONTENT_TYPE = "application/pdf";
+/** O original (DWG, DOCX, XLSX…) sobe como binário genérico; o nome guarda a extensão. */
+export const ORIGINAL_FILE_CONTENT_TYPE = "application/octet-stream";
+
+/** Tipo de conteúdo com que o arquivo deste papel é enviado e aceito. */
+export function contentTypeFor(role: RevisionFileRole): string {
+  return role === "ORIGINAL" ? ORIGINAL_FILE_CONTENT_TYPE : REVISION_FILE_CONTENT_TYPE;
+}
 
 /** Pareceres que encerram a passagem (resultado da análise). */
 const OUTCOME_STATUSES = ["APPROVED", "COMMENTED", "REJECTED"];
@@ -39,6 +46,15 @@ export interface RevisionFileContext {
 export type Decision = { ok: true; replaces: boolean; newVersion?: boolean } | { ok: false; error: string };
 
 export function canAttachRevisionFile(c: RevisionFileContext): Decision {
+  if (c.role === "ORIGINAL") {
+    // Arquivo original (DWG ou outro), entregue com a emissão final: um por
+    // revisão, trocável enquanto a revisão está com a projetista.
+    if (!c.isManager && !c.isResponsible) {
+      return { ok: false, error: "Só o gerente ou o projetista do documento anexam o arquivo original." };
+    }
+    if (c.status === "DRAFT") return { ok: true, replaces: c.hasExisting };
+    return { ok: false, error: "Revisão já entregue: o arquivo original não pode mais ser trocado." };
+  }
   if (c.role === "ISSUE") {
     if (!c.isManager && !c.isResponsible) {
       return { ok: false, error: "Só o gerente ou o projetista do documento anexam o PDF da revisão." };
@@ -91,16 +107,18 @@ export function canRemoveRevisionFile(c: Omit<RevisionFileContext, "hasExisting"
  * cada PDF corrigido na autorrevisão); no comentado, a passagem atual.
  */
 export function fileRound(role: RevisionFileRole, revisionRound: number, fileVersion = 0): number {
+  if (role === "ORIGINAL") return 0;
   return role === "ISSUE" ? fileVersion : Math.max(1, revisionRound);
 }
 
 /** Nome do blob: dentro do prefixo do projeto, identificável pela revisão. */
 export function revisionBlobName(revisionId: string, role: RevisionFileRole, safeName: string): string {
-  return `rev-${revisionId}-${role === "ISSUE" ? "emissao" : "comentado"}-${safeName}`;
+  const tag = role === "ISSUE" ? "emissao" : role === "ORIGINAL" ? "original" : "comentado";
+  return `rev-${revisionId}-${tag}-${safeName}`;
 }
 
 export function revisionFileKind(role: RevisionFileRole): string {
-  return role === "ISSUE" ? "PDF da revisão" : "PDF comentado";
+  return role === "ISSUE" ? "PDF da revisão" : role === "ORIGINAL" ? "Arquivo original" : "PDF comentado";
 }
 
 export function revisionFileTitle(
@@ -111,5 +129,6 @@ export function revisionFileTitle(
 ): string {
   const base = `${doc.number ?? doc.name} ${revisionName}`;
   if (role === "ISSUE") return (round > 0 ? `${base} — versão ${round + 1}` : base).slice(0, 300);
+  if (role === "ORIGINAL") return `${base} — original`.slice(0, 300);
   return `${base} — comentado (passagem ${round})`.slice(0, 300);
 }

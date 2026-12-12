@@ -26,6 +26,8 @@ const DOT: Record<DocumentAction, string> = {
   SENT_TO_VERIFICATION: "bg-indigo-400",
   VERIFICATION_APPROVED: "bg-indigo-600",
   VERIFICATION_REJECTED: "bg-rose-500",
+  DELIVERED: "bg-green-700",
+  REOPENED: "bg-orange-400",
 };
 
 /**
@@ -48,7 +50,7 @@ export function DocumentTimeline({
     transitions
       .filter(
         (t) =>
-          (t.action === "CREATED" || t.action === "REVISED") &&
+          (t.action === "CREATED" || t.action === "REVISED" || t.action === "REOPENED") &&
           (!t.revision.milestoneId || t.dueAt != null),
       )
       .map((t) => t.revision.id),

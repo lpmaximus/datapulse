@@ -10,6 +10,7 @@ import { parseRole, revisionFileGate } from "@/lib/server/revision-files";
 import { MAX_FILE_BYTES, baseContentType, formatBytes, isBlobPathnameFor, quotaMessage } from "@/lib/files";
 import {
   REVISION_FILE_CONTENT_TYPE,
+  contentTypeFor,
   revisionBlobName,
   revisionFileKind,
   revisionFileTitle,
@@ -76,7 +77,9 @@ export async function registerRevisionFile(formData: FormData): Promise<Revision
     return { error: "Arquivo não encontrado no armazenamento. Tente enviar de novo." };
   }
   if (blob.size > MAX_FILE_BYTES) return discard(`Arquivo acima de ${formatBytes(MAX_FILE_BYTES)}.`);
-  if (baseContentType(blob.contentType) !== REVISION_FILE_CONTENT_TYPE) return discard("Envie um arquivo PDF.");
+  if (role !== "ORIGINAL" && baseContentType(blob.contentType) !== REVISION_FILE_CONTENT_TYPE) {
+    return discard("Envie um arquivo PDF.");
+  }
   const remaining = await remainingFor(me.organizationId);
   if (blob.size > remaining.bytes) return discard(quotaMessage(remaining.scope));
 
@@ -88,7 +91,7 @@ export async function registerRevisionFile(formData: FormData): Promise<Revision
   }
   if (!sha256) return { error: "Não foi possível ler o arquivo enviado. Tente de novo." };
 
-  const fileName = (str(formData, "fileName") || pathname.split("/").pop() || "arquivo.pdf").slice(0, 200);
+  const fileName = (str(formData, "fileName") || pathname.split("/").pop() || "arquivo").slice(0, 200);
   try {
     await prisma.$transaction([
       ...(existing ? [prisma.projectFile.delete({ where: { id: existing.id } })] : []),
@@ -100,7 +103,7 @@ export async function registerRevisionFile(formData: FormData): Promise<Revision
           kind: revisionFileKind(role),
           pathname,
           fileName,
-          contentType: REVISION_FILE_CONTENT_TYPE,
+          contentType: contentTypeFor(role),
           sizeBytes: blob.size,
           sha256,
           uploadedById: me.id,

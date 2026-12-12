@@ -312,3 +312,52 @@ export function checklistComplete(items: string[], checked: unknown[]): boolean 
   const set = new Set(checked.map(String));
   return items.every((_, i) => set.has(String(i)));
 }
+
+// ---------------------------------------------------------------------------
+// Depois da aprovação do cliente: emissão final direta, reabertura, reativação.
+
+/**
+ * Como nasce a próxima revisão, pelo desfecho da anterior:
+ * - NORMAL: comentada/reprovada (ou primeira) — ciclo completo.
+ * - DIRECT: a anterior foi aprovada pelo cliente — o P1 emite a R00 (ou a
+ *   numérica seguinte) direto ao cliente, com PDF + original, sem P2 e sem trava.
+ * - REOPEN: a anterior já é a emissão final entregue — o cliente reabriu;
+ *   numérica seguinte pelo ciclo completo, com motivo.
+ * - REACTIVATE: o documento foi cancelado (ou encerrado por um tipo de
+ *   emissão que encerra, ex.: VOD) — volta com motivo (decisão provisória).
+ */
+export type NewRevisionMode = "NORMAL" | "DIRECT" | "REOPEN" | "REACTIVATE";
+
+export const MODE_LABEL: Record<NewRevisionMode, string> = {
+  NORMAL: "Nova revisão",
+  DIRECT: "Emissão final direta ao cliente (após a aprovação)",
+  REOPEN: "Reabertura pelo cliente (ciclo completo)",
+  REACTIVATE: "Reativação do documento",
+};
+
+export function nextRevisionModes(
+  last: { status: string; directIssue?: boolean; closesDocument?: boolean } | null | undefined,
+): NewRevisionMode[] {
+  if (!last) return ["NORMAL"];
+  if (last.status === "CANCELLED" || (last.status === "APPROVED" && last.closesDocument)) return ["REACTIVATE"];
+  if (last.status === "APPROVED") return last.directIssue ? ["REOPEN"] : ["DIRECT", "REOPEN"];
+  return ["NORMAL"];
+}
+
+/** Reabrir e reativar exigem o motivo. */
+export function modeNeedsReason(mode: NewRevisionMode): boolean {
+  return mode === "REOPEN" || mode === "REACTIVATE";
+}
+
+/** Erro ao entregar a emissão final direta, ou null. */
+export function deliverError(
+  r: { status: string; directIssue: boolean },
+  a: CycleActor,
+  input: { hasPdf: boolean; hasOriginal: boolean },
+): string | null {
+  if (a.isExecutive || !(a.isManager || a.isResponsible)) return "Só o projetista do documento ou o gerente entregam a emissão final.";
+  if (!r.directIssue || r.status !== "DRAFT") return "Esta revisão não é uma emissão final pendente de entrega.";
+  if (!input.hasPdf) return "Anexe o PDF da emissão final.";
+  if (!input.hasOriginal) return "Anexe o arquivo original (DWG ou outro): a versão aprovada vai completa pelo sistema.";
+  return null;
+}

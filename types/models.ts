@@ -437,7 +437,9 @@ export type DocumentActionValue =
   | "SELF_REVIEW_STARTED"
   | "SENT_TO_VERIFICATION"
   | "VERIFICATION_APPROVED"
-  | "VERIFICATION_REJECTED";
+  | "VERIFICATION_REJECTED"
+  | "DELIVERED"
+  | "REOPENED";
 export type SignalRequestStatusValue = "PENDING" | "ANSWERED" | "DISMISSED" | "EXPIRED";
 
 export interface UserTableRow {
@@ -572,13 +574,16 @@ export interface RevisionRow {
   selfReviewedAt?: Date | null;
   selfReviewFileId?: string | null;
   verifiedAt?: Date | null;
+  /** Emissão final direta ao cliente (após a aprovação). */
+  directIssue?: boolean;
+  issueType?: { closesDocument: boolean } | null;
 }
 
 export interface RevisionFileRow {
   id: string;
   fileName: string;
   sizeBytes: number;
-  revisionRole: "ISSUE" | "COMMENTED" | null;
+  revisionRole: "ISSUE" | "COMMENTED" | "ORIGINAL" | null;
   revisionRound: number | null;
 }
 
