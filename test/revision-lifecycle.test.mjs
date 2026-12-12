@@ -117,3 +117,67 @@ test("formulário do tipo de emissão", () => {
   assert.ok("error" in parseIssueTypeInput({ code: "IF A", description: "x" }));
   assert.ok("error" in parseIssueTypeInput({ code: "X".repeat(13), description: "x" }));
 });
+
+import {
+  inInternalCycle, readyForClient, selfReviewStartError, sendToVerificationError, verifierOpinionError,
+  parseChecklistItems, checklistFor, checklistComplete,
+} from "../lib/revision-lifecycle.ts";
+
+const rev = (o = {}) => ({ status: "DRAFT", internalReview: true, internalStage: null, verifierId: "p2", ...o });
+const p1 = { userId: "p1", isManager: false, isResponsible: true };
+
+test("revisão no ciclo interno só vai ao cliente verificada; legado e projeto sem ciclo vão direto", () => {
+  assert.equal(inInternalCycle(rev()), true);
+  assert.equal(inInternalCycle(rev({ status: "IN_REVIEW" })), false);
+  assert.equal(readyForClient(rev()), false);
+  assert.equal(readyForClient(rev({ internalStage: "VERIFICATION" })), false);
+  assert.equal(readyForClient(rev({ internalStage: "VERIFIED" })), true);
+  assert.equal(readyForClient(rev({ internalReview: false })), true);
+});
+
+test("iniciar autorrevisão: P1 ou gerente, com o PDF anexado", () => {
+  assert.equal(selfReviewStartError(rev(), p1, true), null);
+  assert.match(selfReviewStartError(rev(), p1, false), /Anexe o PDF/);
+  assert.match(selfReviewStartError(rev(), { userId: "x", isManager: false, isResponsible: false }, true), /Só o projetista/);
+  assert.match(selfReviewStartError(rev({ internalStage: "SELF_REVIEW" }), p1, true), /já foi iniciada/);
+  assert.match(selfReviewStartError(rev({ internalReview: false }), p1, true), /não passa pelo ciclo/);
+});
+
+test("enviar para verificação: checklist, confirmação, sem trava, verificador ≠ P1, PDF novo depois de reprovar", () => {
+  const ok = { verifierId: "p2", p1Ids: ["p1", "p1"], checklistOk: true, confirmed: true, blockers: 0, needsNewFile: false };
+  const r = rev({ internalStage: "SELF_REVIEW" });
+  assert.equal(sendToVerificationError(r, p1, ok), null);
+  assert.match(sendToVerificationError(r, p1, { ...ok, checklistOk: false }), /checklist/);
+  assert.match(sendToVerificationError(r, p1, { ...ok, confirmed: false }), /Confirme/);
+  assert.match(sendToVerificationError(r, p1, { ...ok, blockers: 2 }), /2 pendência/);
+  assert.match(sendToVerificationError(r, p1, { ...ok, verifierId: null }), /verificador/);
+  assert.match(sendToVerificationError(r, p1, { ...ok, verifierId: "p1" }), /outra pessoa/);
+  assert.match(sendToVerificationError(r, p1, { ...ok, needsNewFile: true }), /PDF corrigido/);
+  assert.match(sendToVerificationError(rev(), p1, ok), /não está em autorrevisão/);
+});
+
+test("parecer do revisor: verificador ou gerente, nunca o P1; aprovar exige zero pendência interna", () => {
+  const r = rev({ internalStage: "VERIFICATION" });
+  const p2 = { userId: "p2", isManager: false, isResponsible: false };
+  const base = { approve: true, blockers: 0, p1Ids: ["p1"], comment: "" };
+  assert.equal(verifierOpinionError(r, p2, base), null);
+  assert.match(verifierOpinionError(r, p2, { ...base, blockers: 1 }), /1 pendência/);
+  assert.match(verifierOpinionError(r, p2, { ...base, approve: false }), /motivo/);
+  assert.equal(verifierOpinionError(r, p2, { ...base, approve: false, comment: "Falta cota" }), null);
+  assert.match(verifierOpinionError(r, { userId: "x", isManager: false, isResponsible: false }, base), /verificador designado/);
+  // Gerente que é o próprio P1 não aprova a si mesmo.
+  assert.match(verifierOpinionError(r, { userId: "p1", isManager: true, isResponsible: true }, base), /Quem emitiu/);
+  assert.match(verifierOpinionError(rev({ internalStage: "SELF_REVIEW" }), p2, base), /não está em verificação/);
+});
+
+test("checklist da autorrevisão: um item por linha, tipo do documento ou padrão", () => {
+  assert.deepEqual(parseChecklistItems("- Carimbo\n\n1. Cotas\n• Carimbo\n  Escala  "), ["Carimbo", "Cotas", "Escala"]);
+  const t = [{ documentType: "", items: ["padrão"] }, { documentType: "Desenho", items: ["selo", "cotas"] }];
+  assert.deepEqual(checklistFor(t, "desenho"), ["selo", "cotas"]);
+  assert.deepEqual(checklistFor(t, "Memorial"), ["padrão"]);
+  assert.deepEqual(checklistFor(t, null), ["padrão"]);
+  assert.deepEqual(checklistFor([], "Desenho"), []);
+  assert.equal(checklistComplete(["a", "b"], ["0", "1"]), true);
+  assert.equal(checklistComplete(["a", "b"], ["0"]), false);
+  assert.equal(checklistComplete([], []), true);
+});

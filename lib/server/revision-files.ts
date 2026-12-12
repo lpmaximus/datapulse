@@ -35,6 +35,8 @@ export async function revisionFileGate(
       status: true,
       round: true,
       specialistId: true,
+      internalStage: true,
+      fileVersion: true,
       document: {
         select: {
           id: true,
@@ -48,19 +50,20 @@ export async function revisionFileGate(
     },
   });
   if (!revision || !(await canSeeProject(user, revision.document.projectId))) {
-    return { revision: null, round: 0, existing: null, decision: { ok: false, error: "Revisão não encontrada." } as Decision };
+    return { revision: null, round: 0, existing: null, newVersion: false, decision: { ok: false, error: "Revisão não encontrada." } as Decision };
   }
   if (!isProjectWritable(revision.document.project.status)) {
-    return { revision, round: 0, existing: null, decision: { ok: false, error: READONLY_MESSAGE } as Decision };
+    return { revision, round: 0, existing: null, newVersion: false, decision: { ok: false, error: READONLY_MESSAGE } as Decision };
   }
-  const round = fileRound(role, revision.round);
-  const existing = await prisma.projectFile.findFirst({
-    where: { revisionId: revision.id, revisionRole: role, revisionRound: round, organizationId: user.organizationId },
+  const current = fileRound(role, revision.round, revision.fileVersion);
+  const found = await prisma.projectFile.findFirst({
+    where: { revisionId: revision.id, revisionRole: role, revisionRound: current, organizationId: user.organizationId },
     select: { id: true, pathname: true },
   });
   const ctx = {
     role,
     status: revision.status,
+    internalStage: revision.internalStage,
     isManager: canManageProjects(user),
     isResponsible: revision.document.responsibleId === user.id,
     isAnalyst:
@@ -70,9 +73,13 @@ export async function revisionFileGate(
     user.role === "EXECUTIVE"
       ? ({ ok: false, error: "Executivo só consulta." } as Decision)
       : intent === "attach"
-        ? canAttachRevisionFile({ ...ctx, hasExisting: existing != null })
-        : existing
+        ? canAttachRevisionFile({ ...ctx, hasExisting: found != null })
+        : found
           ? canRemoveRevisionFile(ctx)
           : ({ ok: false, error: "Arquivo não encontrado." } as Decision);
-  return { revision, round, existing, decision };
+  // Versão nova: grava no número seguinte e não substitui (a anterior fica).
+  const newVersion = decision.ok && decision.newVersion === true;
+  const round = newVersion ? current + 1 : current;
+  const existing = newVersion ? null : found;
+  return { revision, round, existing, decision, newVersion };
 }

@@ -88,6 +88,7 @@ export async function createProject(formData: FormData): Promise<void> {
       startsAt: optDate(formData, "startsAt"),
       endsAt: optDate(formData, "endsAt"),
       managerId,
+      ...(formData.has("internalReviewField") ? { internalReview: formData.get("internalReview") === "on" } : {}),
     },
   });
 
@@ -163,6 +164,7 @@ export async function updateProject(formData: FormData): Promise<void> {
       startsAt,
       endsAt,
       managerId,
+      ...(formData.has("internalReviewField") ? { internalReview: formData.get("internalReview") === "on" } : {}),
     },
   });
 

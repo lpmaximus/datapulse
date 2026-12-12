@@ -16,7 +16,7 @@
     "acc:explore": "tsx --env-file=.env scripts/acc-explore.ts",
     "postinstall": "prisma generate",
     "test:db:prepare": "node scripts/test-db-prepare.mjs",
-    "test:isolation": "node scripts/test-db-prepare.mjs && node --import tsx --import ./test/isolation/register.mjs --test --test-concurrency=1 test/isolation/isolation.test.mts"
+    "test:isolation": "node scripts/test-db-prepare.mjs && node --import tsx --import ./test/isolation/register.mjs --test --test-concurrency=1 test/isolation/isolation.test.mts test/isolation/lifecycle.test.mts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

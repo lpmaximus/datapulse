@@ -11,6 +11,10 @@ const REVISION_SELECT = {
   status: true,
   round: true,
   specialistId: true,
+  internalStage: true,
+  internalRound: true,
+  fileVersion: true,
+  verifierId: true,
   document: { select: { id: true, responsibleId: true, projectId: true, project: { select: { status: true } } } },
 } as const;
 
@@ -19,16 +23,24 @@ export type MarkupRevision = {
   status: string;
   round: number;
   specialistId: string | null;
+  internalStage: string | null;
+  internalRound: number;
+  fileVersion: number;
+  verifierId: string | null;
   document: { id: string; responsibleId: string | null; projectId: string; project: { status: string } };
 };
 
 /** Papel do usuário diante desta revisão (para as regras de lib/markups.ts). */
-export function actorFor(user: SessionUser, r: MarkupRevision): Actor {
+export function actorFor(
+  user: SessionUser,
+  r: Pick<MarkupRevision, "specialistId" | "document"> & { verifierId?: string | null },
+): Actor {
   return {
     isManager: canManageProjects(user),
     isAnalyst:
       currentAnalystId({ specialistId: r.specialistId, responsibleId: r.document.responsibleId }) === user.id,
     isResponsible: r.document.responsibleId === user.id,
+    isVerifier: r.verifierId != null && r.verifierId === user.id,
     isExecutive: user.role === "EXECUTIVE",
   };
 }
@@ -48,9 +60,19 @@ export async function loadMarkupRevision(user: SessionUser, revisionId: string):
 export async function loadMarkup(user: SessionUser, markupId: string) {
   const m = await prisma.documentMarkup.findFirst({
     where: { id: markupId, organizationId: user.organizationId },
-    select: { id: true, authorId: true, revisionId: true, fileId: true, kind: true, color: true },
+    select: { id: true, authorId: true, revisionId: true, fileId: true, kind: true, color: true, origin: true, status: true },
   });
   if (!m) return null;
   const revision = await loadMarkupRevision(user, m.revisionId);
-  return revision ? { markup: m, revision } : null;
+  if (!revision) return null;
+  return { markup: m, revision };
+}
+
+/** Revisão vigente (mais recente) do documento: decide quem reconfere as pendências do cliente. */
+export async function currentRevisionOf(documentId: string) {
+  return prisma.documentRevision.findFirst({
+    where: { documentId },
+    orderBy: { sequence: "desc" },
+    select: { id: true, status: true, internalStage: true, specialistId: true },
+  });
 }

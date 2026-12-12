@@ -49,6 +49,7 @@ export default async function EditProjectPage({
       startsAt: true,
       endsAt: true,
       status: true,
+      internalReview: true,
     },
   });
   if (!project) notFound();
@@ -89,6 +90,7 @@ export default async function EditProjectPage({
             managerId: project.managerId,
             startsAt: isoDay(project.startsAt),
             endsAt: isoDay(project.endsAt),
+            internalReview: project.internalReview,
           }}
           submitLabel="Salvar alterações"
           cancelHref={`/projects/${id}`}

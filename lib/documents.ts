@@ -32,7 +32,11 @@ export type DocumentAction =
   | "DELEGATION_REQUESTED"
   | "DELEGATION_ACCEPTED"
   | "DELEGATION_DECLINED"
-  | "DELEGATION_CANCELLED";
+  | "DELEGATION_CANCELLED"
+  | "SELF_REVIEW_STARTED"
+  | "SENT_TO_VERIFICATION"
+  | "VERIFICATION_APPROVED"
+  | "VERIFICATION_REJECTED";
 
 export type AnalysisEffect =
   | "APPROVES"
@@ -62,6 +66,10 @@ export const ACTION_LABEL: Record<DocumentAction, string> = {
   DELEGATION_ACCEPTED: "Delegação da análise aceita",
   DELEGATION_DECLINED: "Delegação da análise recusada",
   DELEGATION_CANCELLED: "Delegação da análise retirada",
+  SELF_REVIEW_STARTED: "Autorrevisão iniciada (projetista)",
+  SENT_TO_VERIFICATION: "Enviado para verificação interna",
+  VERIFICATION_APPROVED: "Parecer do revisor: aprovado",
+  VERIFICATION_REJECTED: "Parecer do revisor: reprovado",
 };
 
 export const STATUS_LABEL: Record<DocumentStatus, string> = {
@@ -136,6 +144,12 @@ const ACTION_TO_STATUS: Record<DocumentAction, DocumentStatus> = {
   DELEGATION_ACCEPTED: "IN_REVIEW",
   DELEGATION_DECLINED: "IN_REVIEW",
   DELEGATION_CANCELLED: "IN_REVIEW",
+  // Ciclo interno: a revisão continua com a projetista (DRAFT); a etapa fica
+  // em DocumentRevision.internalStage.
+  SELF_REVIEW_STARTED: "DRAFT",
+  SENT_TO_VERIFICATION: "DRAFT",
+  VERIFICATION_APPROVED: "DRAFT",
+  VERIFICATION_REJECTED: "DRAFT",
 };
 
 export function statusAfter(action: DocumentAction): DocumentStatus {

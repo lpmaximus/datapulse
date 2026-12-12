@@ -13,6 +13,8 @@ export const maxDuration = 60;
  * pendências (ISSUES) no final. Gerado na hora; nada é gravado. Mesmas
  * checagens da rota do arquivo (sessão, organização, visibilidade).
  * ?lista=0 → só as folhas marcadas, sem a lista.
+ * ?cliente=1 → só as marcações do cliente: autorrevisão e verificação são
+ * internas e não vão ao cliente.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -37,7 +39,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const original = new Uint8Array(await new Response(result.stream).arrayBuffer());
 
   const rows = await prisma.documentMarkup.findMany({
-    where: { fileId: file.id, organizationId: user.organizationId },
+    where: {
+      fileId: file.id,
+      organizationId: user.organizationId,
+      ...(request.nextUrl.searchParams.get("cliente") === "1" ? { origin: { in: ["CLIENT", "AI"] } } : {}),
+    },
     orderBy: { number: "asc" },
     select: {
       number: true,

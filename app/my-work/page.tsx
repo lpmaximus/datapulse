@@ -147,6 +147,29 @@ export default async function MyWorkPage() {
     },
   });
 
+  // Ciclo interno: revisões esperando você verificar (P2) ou autorrevisar (P1).
+  const internalQueue = await prisma.documentRevision.findMany({
+    where: {
+      status: "DRAFT",
+      internalReview: true,
+      document: { project: { status: "ACTIVE", organizationId: user.organizationId } },
+      OR: [
+        { internalStage: "VERIFICATION", verifierId: user.id },
+        { internalStage: "SELF_REVIEW", document: { responsibleId: user.id } },
+      ],
+    },
+    orderBy: { updatedAt: "asc" },
+    take: 50,
+    select: {
+      id: true,
+      name: true,
+      internalStage: true,
+      internalRound: true,
+      dueAt: true,
+      document: { select: { id: true, number: true, name: true, project: { select: { name: true } } } },
+    },
+  });
+
   // As próprias respostas — visíveis só para quem as escreveu, via o mesmo
   // pseudônimo usado na gravação.
   const myAnswers: HumanSignalRow[] = await prisma.humanSignal.findMany({
@@ -267,6 +290,29 @@ export default async function MyWorkPage() {
           </Card>
         )}
       </section>
+
+      {internalQueue.length > 0 ? (
+        <section>
+          <SectionTitle hint="Ciclo interno: antes de a revisão ir ao cliente">Para verificar ou autorrevisar</SectionTitle>
+          <Card>
+            <ul className="divide-y divide-line">
+              {internalQueue.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 first:pt-0 last:pb-0">
+                  <Link href={`/documents/${r.document.id}`} className="font-medium text-ink hover:text-accent">
+                    {r.document.number ? `${r.document.number} — ` : ""}
+                    {r.document.name} · rev. {r.name}
+                  </Link>
+                  <span className="text-xs text-ink-faint">
+                    {r.internalStage === "VERIFICATION" ? "verificar (você é o P2)" : r.internalRound > 0 ? "corrigir e reenviar (reprovada)" : "autorrevisar"} ·{" "}
+                    {r.document.project.name}
+                    {r.dueAt ? ` · vence ${formatDate(r.dueAt)}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
+      ) : null}
 
       {delegationsToMe.length > 0 ? (
         <section>

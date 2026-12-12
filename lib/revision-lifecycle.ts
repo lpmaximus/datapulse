@@ -193,3 +193,122 @@ export function parseIssueTypeInput(raw: {
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Ciclo interno: autorrevisão (P1) → verificação (P2) → parecer do revisor.
+// A revisão segue com status DRAFT (com a projetista) o tempo todo; a etapa
+// fica em internalStage. Só a pronta (VERIFIED) vai ao cliente.
+
+export type InternalStage = "SELF_REVIEW" | "VERIFICATION" | "VERIFIED";
+
+export const STAGE_LABEL: Record<InternalStage | "PRODUCTION", string> = {
+  PRODUCTION: "Em elaboração",
+  SELF_REVIEW: "Autorrevisão",
+  VERIFICATION: "Em verificação",
+  VERIFIED: "Verificada — pronta para o cliente",
+};
+
+export interface CycleRevision {
+  status: string;
+  internalReview: boolean;
+  internalStage: InternalStage | null;
+  /** Quem fez a autorrevisão (P1) — nunca pode verificar. */
+  selfReviewedById?: string | null;
+  verifierId?: string | null;
+}
+
+export interface CycleActor {
+  userId: string;
+  isManager: boolean;
+  /** Projetista (responsável) do documento. */
+  isResponsible: boolean;
+  isExecutive?: boolean;
+}
+
+/** A revisão está no ciclo interno (com a projetista, antes do cliente). */
+export function inInternalCycle(r: CycleRevision): boolean {
+  return r.internalReview && r.status === "DRAFT";
+}
+
+/** Pode ir ao cliente: fora do ciclo, ou já verificada. */
+export function readyForClient(r: CycleRevision): boolean {
+  return !r.internalReview || r.internalStage === "VERIFIED";
+}
+
+/** Erro ao iniciar a autorrevisão, ou null. */
+export function selfReviewStartError(r: CycleRevision, a: CycleActor, hasIssueFile: boolean): string | null {
+  if (a.isExecutive || !(a.isManager || a.isResponsible)) return "Só o projetista do documento ou o gerente fazem a autorrevisão.";
+  if (!inInternalCycle(r)) return "Esta revisão não passa pelo ciclo interno.";
+  if (r.internalStage) return "A autorrevisão já foi iniciada.";
+  if (!hasIssueFile) return "Anexe o PDF da revisão antes de iniciar a autorrevisão.";
+  return null;
+}
+
+/** Erro ao enviar para a verificação, ou null. `p1Ids` = responsável e quem está enviando. */
+export function sendToVerificationError(
+  r: CycleRevision,
+  a: CycleActor,
+  input: { verifierId: string | null; p1Ids: (string | null | undefined)[]; checklistOk: boolean; confirmed: boolean; blockers: number; needsNewFile: boolean },
+): string | null {
+  if (a.isExecutive || !(a.isManager || a.isResponsible)) return "Só o projetista do documento ou o gerente enviam para a verificação.";
+  if (!inInternalCycle(r) || r.internalStage !== "SELF_REVIEW") return "A revisão não está em autorrevisão.";
+  if (input.needsNewFile) return "A verificação reprovou esta versão: anexe o PDF corrigido antes de reenviar.";
+  if (!input.checklistOk) return "Marque todos os itens do checklist da autorrevisão.";
+  if (!input.confirmed) return "Confirme que a autorrevisão foi feita.";
+  if (input.blockers > 0) {
+    return `Há ${input.blockers} pendência(s) aberta(s): responda as pendências e encerre as da autorrevisão antes de enviar.`;
+  }
+  if (!input.verifierId) return "Escolha o verificador (P2).";
+  if (input.p1Ids.includes(input.verifierId)) return "O verificador tem de ser outra pessoa, não o projetista que emitiu.";
+  return null;
+}
+
+/** Erro no parecer do revisor, ou null. Quem emitiu (P1) nunca dá o parecer. */
+export function verifierOpinionError(
+  r: CycleRevision,
+  a: CycleActor,
+  input: { approve: boolean; blockers: number; p1Ids: (string | null | undefined)[]; comment: string },
+): string | null {
+  if (a.isExecutive) return "Executivo só consulta.";
+  if (!inInternalCycle(r) || r.internalStage !== "VERIFICATION") return "A revisão não está em verificação.";
+  if (!(r.verifierId === a.userId || a.isManager)) return "Só o verificador designado (ou o gerente) dá o parecer do revisor.";
+  if (input.p1Ids.includes(a.userId)) return "Quem emitiu a revisão não pode dar o parecer do revisor.";
+  if (input.approve && input.blockers > 0) {
+    return `Há ${input.blockers} pendência(s) não resolvida(s): para aprovar, todas precisam estar encerradas (ou aceitas como desvio). Para devolver, reprove.`;
+  }
+  if (!input.approve && !input.comment.trim()) return "Explique o motivo da reprovação.";
+  return null;
+}
+
+// Checklist da autorrevisão --------------------------------------------------
+
+export const MAX_CHECKLIST_ITEMS = 40;
+
+/** Itens do checklist digitados um por linha (vazios e repetidos saem). */
+export function parseChecklistItems(text: unknown): string[] {
+  return [
+    ...new Set(
+      String(text ?? "")
+        .split(/\r?\n/)
+        .map((s) => s.replace(/^[-•*\d.)\s]+/, "").trim())
+        .filter(Boolean)
+        .map((s) => s.slice(0, 200)),
+    ),
+  ].slice(0, MAX_CHECKLIST_ITEMS);
+}
+
+/** Checklist do tipo do documento; sem um próprio, o padrão (""); sem nenhum, vazio. */
+export function checklistFor(
+  templates: { documentType: string; items: string[] }[],
+  documentType: string | null | undefined,
+): string[] {
+  const dt = documentType ? norm(documentType) : "";
+  const own = dt ? templates.find((t) => t.documentType && norm(t.documentType) === dt) : undefined;
+  return (own ?? templates.find((t) => t.documentType === ""))?.items ?? [];
+}
+
+/** Todos os itens marcados (índices recebidos do formulário). */
+export function checklistComplete(items: string[], checked: unknown[]): boolean {
+  const set = new Set(checked.map(String));
+  return items.every((_, i) => set.has(String(i)));
+}

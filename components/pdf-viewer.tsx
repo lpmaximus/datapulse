@@ -475,6 +475,10 @@ export function PdfViewer({
                   <span className="font-medium">Só as folhas com marcações</span>
                   <span className="block text-xs text-ink-faint">Sem a lista de pendências</span>
                 </a>
+                <a href={`${exportUrl}?cliente=1`} className="block rounded px-3 py-2 text-ink hover:bg-canvas">
+                  <span className="font-medium">Versão do cliente</span>
+                  <span className="block text-xs text-ink-faint">Só as marcações do cliente; autorrevisão e verificação ficam de fora</span>
+                </a>
                 <a href={downloadUrl} className="block rounded px-3 py-2 text-ink hover:bg-canvas">
                   <span className="font-medium">Original, sem marcações</span>
                   <span className="block text-xs text-ink-faint">{fileName}</span>

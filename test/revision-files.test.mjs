@@ -55,3 +55,21 @@ test("passagem, nome do blob e título", () => {
   assert.match(revisionBlobName("abc", "COMMENTED", "x.pdf"), /^[A-Za-z0-9._-]+$/);
   assert.equal(revisionFileTitle({ number: "FL-001", name: "Caderno" }, "R00", "COMMENTED", 1), "FL-001 R00 — comentado (passagem 1)");
 });
+
+test("ciclo interno: PDF em versões na autorrevisão, travado na verificação e depois", async () => {
+  const { canAttachRevisionFile, canRemoveRevisionFile, fileRound, revisionFileTitle } = await import("../lib/revision-files.ts");
+  const base = { role: "ISSUE", status: "DRAFT", isManager: false, isResponsible: true, isAnalyst: false };
+  assert.deepEqual(canAttachRevisionFile({ ...base, hasExisting: true }), { ok: true, replaces: true });
+  assert.deepEqual(canAttachRevisionFile({ ...base, internalStage: "SELF_REVIEW", hasExisting: true }), {
+    ok: true, replaces: false, newVersion: true,
+  });
+  assert.deepEqual(canAttachRevisionFile({ ...base, internalStage: "SELF_REVIEW", hasExisting: false }), { ok: true, replaces: false });
+  assert.equal(canAttachRevisionFile({ ...base, internalStage: "VERIFICATION", hasExisting: true }).ok, false);
+  assert.equal(canAttachRevisionFile({ ...base, internalStage: "VERIFIED", hasExisting: true }).ok, false);
+  assert.equal(canRemoveRevisionFile({ ...base, internalStage: "SELF_REVIEW" }).ok, false);
+  assert.equal(canRemoveRevisionFile({ ...base }).ok, true);
+  assert.equal(fileRound("ISSUE", 3, 2), 2);
+  assert.equal(fileRound("COMMENTED", 3, 2), 3);
+  assert.equal(revisionFileTitle({ number: "D-1", name: "x" }, "A", "ISSUE", 1), "D-1 A — versão 2");
+  assert.equal(revisionFileTitle({ number: "D-1", name: "x" }, "A", "ISSUE", 0), "D-1 A");
+});
