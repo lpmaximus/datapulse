@@ -958,6 +958,8 @@ model DocumentRevision {
   delegations AnalysisDelegation[]
   measurementItems MeasurementItem[]
   issueDateChanges IssueDateChange[]
+  /// PDF da emissão e PDFs comentados (ver ProjectFile.revisionRole).
+  files ProjectFile[]
 
   @@unique([documentId, name])
   @@index([milestoneId])
@@ -1411,9 +1413,25 @@ model ProjectFile {
   uploadedBy   User?   @relation("FileUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
 
+  /// Arquivo de uma revisão de documento (nulo = arquivo avulso do projeto,
+  /// listado em Arquivos). Regras em lib/revision-files.ts.
+  revisionId    String?
+  revision      DocumentRevision? @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  /// ISSUE = PDF da emissão (um por revisão, trava depois de emitida);
+  /// COMMENTED = PDF comentado do analista (um por passagem).
+  revisionRole  RevisionFileRole?
+  /// Passagem (DocumentRevision.round) do PDF comentado; 0 no PDF da emissão.
+  revisionRound Int?
+
+  @@unique([revisionId, revisionRole, revisionRound])
   @@index([organizationId])
   @@index([projectId, createdAt])
   @@index([organizationId, sha256])
+}
+
+enum RevisionFileRole {
+  ISSUE
+  COMMENTED
 }
 
 enum TimeCategory {

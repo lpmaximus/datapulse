@@ -5,6 +5,8 @@ import { canManageProjects } from "@/lib/authz";
 import { projectIsWritable, READONLY_MESSAGE } from "@/lib/server/project-guard";
 import { remainingFor } from "@/lib/server/files";
 import { ALLOWED_CONTENT_TYPES, MAX_FILE_BYTES, isBlobPathnameFor, quotaMessage } from "@/lib/files";
+import { REVISION_FILE_CONTENT_TYPE } from "@/lib/revision-files";
+import { parseRole, revisionFileGate } from "@/lib/server/revision-files";
 
 /**
  * Emite o token para o navegador enviar o arquivo direto ao Blob (sem passar
@@ -22,27 +24,40 @@ export async function POST(request: Request): Promise<NextResponse> {
       request,
       onBeforeGenerateToken: async (pathname, clientPayload) => {
         const user = await getCurrentUser();
-        if (!user || user.mustChangePassword) throw new Error("Sessão expirada.");
-        if (!canManageProjects(user)) throw new Error("Sem permissão para enviar arquivos.");
+        if (!user || user.mustChangePassword || user.needsLegalAcceptance) throw new Error("Sessão expirada.");
 
-        let projectId = "";
+        let payload: { projectId?: unknown; revisionId?: unknown; role?: unknown } = {};
         try {
-          projectId = String(JSON.parse(clientPayload ?? "{}").projectId ?? "");
+          payload = JSON.parse(clientPayload ?? "{}");
         } catch {
-          /* payload inválido cai na checagem abaixo */
+          /* payload inválido cai nas checagens abaixo */
+        }
+        let projectId = String(payload.projectId ?? "");
+        let allowed = ALLOWED_CONTENT_TYPES;
+
+        if (payload.revisionId) {
+          // PDF de revisão: quem pode é decidido pela revisão (projetista,
+          // analista ou gerente), não pelo papel de gerente.
+          const role = parseRole(payload.role);
+          if (!role) throw new Error("Tipo de arquivo da revisão inválido.");
+          const gate = await revisionFileGate(user, String(payload.revisionId), role, "attach");
+          if (!gate.decision.ok) throw new Error(gate.decision.error);
+          projectId = gate.revision!.document.projectId;
+          allowed = [REVISION_FILE_CONTENT_TYPE];
+        } else {
+          if (!canManageProjects(user)) throw new Error("Sem permissão para enviar arquivos.");
+          if (!projectId || !isBlobPathnameFor(projectId, pathname)) throw new Error("Destino do arquivo inválido.");
+          if (!(await projectIsWritable(projectId, user.organizationId))) throw new Error(READONLY_MESSAGE);
         }
         if (!projectId || !isBlobPathnameFor(projectId, pathname)) {
           throw new Error("Destino do arquivo inválido.");
-        }
-        if (!(await projectIsWritable(projectId, user.organizationId))) {
-          throw new Error(READONLY_MESSAGE);
         }
 
         const remaining = await remainingFor(user.organizationId);
         if (remaining.bytes <= 0) throw new Error(quotaMessage(remaining.scope));
 
         return {
-          allowedContentTypes: ALLOWED_CONTENT_TYPES,
+          allowedContentTypes: allowed,
           maximumSizeInBytes: Math.min(MAX_FILE_BYTES, remaining.bytes),
           addRandomSuffix: true,
           tokenPayload: JSON.stringify({ userId: user.id, projectId }),

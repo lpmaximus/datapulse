@@ -549,6 +549,16 @@ export interface RevisionRow {
   /** Avanço da elaboração (0–99 em produção; 100 depois do envio ao pacote). */
   productionProgress?: number;
   progressUpdatedAt?: Date | null;
+  /** PDF da emissão e PDFs comentados (só no detalhe do documento). */
+  files?: RevisionFileRow[];
+}
+
+export interface RevisionFileRow {
+  id: string;
+  fileName: string;
+  sizeBytes: number;
+  revisionRole: "ISSUE" | "COMMENTED" | null;
+  revisionRound: number | null;
 }
 
 /** Pacote de revisão escolhível ao emitir um documento/revisão. */

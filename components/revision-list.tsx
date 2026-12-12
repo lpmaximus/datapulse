@@ -3,9 +3,25 @@ import { daysBetween, isInProduction } from "@/lib/documents";
 import { formatDate } from "@/lib/format";
 import type { RevisionRow } from "@/types/models";
 import { ExternalLink } from "lucide-react";
+import { RevisionFileControl, type RevisionFileInfo } from "@/components/revision-file-control";
+
+export interface FileState {
+  file: RevisionFileInfo | null;
+  canAttach: boolean;
+  canRemove: boolean;
+}
 
 /** Revisões do documento, da mais recente para a mais antiga. */
-export function RevisionList({ revisions }: { revisions: RevisionRow[] }) {
+export function RevisionList({
+  revisions,
+  projectId,
+  issueFiles,
+}: {
+  revisions: RevisionRow[];
+  projectId?: string;
+  /** PDF da emissão por revisão (id → estado). Sem isto, a lista não mostra anexos. */
+  issueFiles?: Record<string, FileState>;
+}) {
   const now = new Date();
 
   if (revisions.length === 0) {
@@ -62,6 +78,20 @@ export function RevisionList({ revisions }: { revisions: RevisionRow[] }) {
 
           {r.notes ? (
             <p className="mt-1 text-sm text-ink-soft">{r.notes}</p>
+          ) : null}
+
+          {projectId && issueFiles?.[r.id] ? (
+            <div className="mt-1.5">
+              <RevisionFileControl
+                projectId={projectId}
+                revisionId={r.id}
+                role="ISSUE"
+                file={issueFiles[r.id].file}
+                canAttach={issueFiles[r.id].canAttach}
+                canRemove={issueFiles[r.id].canRemove}
+                emptyLabel="sem PDF anexado"
+              />
+            </div>
           ) : null}
         </li>
       ))}

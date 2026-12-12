@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
+import { del } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
 import { requireRole, requireWriter, canManageProjects } from "@/lib/authz";
 import { isProjectWritable, READONLY_MESSAGE } from "@/lib/tasks";
@@ -1038,7 +1039,19 @@ export async function deleteDocument(formData: FormData): Promise<DeleteResult> 
   }
   if (!isProjectWritable(doc.project.status)) return { error: READONLY_MESSAGE };
 
+  // PDFs das revisões: o registro some em cascata; o blob é apagado aqui.
+  const files = await prisma.projectFile.findMany({
+    where: { revision: { documentId }, organizationId: user.organizationId },
+    select: { pathname: true },
+  });
   await prisma.document.delete({ where: { id: documentId } });
+  if (files.length) {
+    try {
+      await del(files.map((f) => f.pathname));
+    } catch {
+      /* melhor esforço: sobra aparece na rotina de órfãos do /admin */
+    }
+  }
   await recomputePackages(doc.revisions.map((r) => r.milestoneId));
   revalidatePackages(doc.projectId);
 
