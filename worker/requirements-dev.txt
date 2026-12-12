@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest==9.1.1
+reportlab>=4.2  # só para gerar PDFs de teste (BSD)
+pillow>=10      # idem
