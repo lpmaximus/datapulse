@@ -39,6 +39,14 @@ export function RevisionList({
               <span className="rounded border border-line bg-canvas px-2 py-0.5 font-mono text-xs font-semibold">
                 {r.name}
               </span>
+              {r.issueTypeCode ? (
+                <span
+                  title={`Tipo de emissão: ${r.issueTypeName ?? r.issueTypeCode}`}
+                  className="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700"
+                >
+                  {r.issueTypeCode}
+                </span>
+              ) : null}
               <DocumentStatusChip status={r.status} inProduction={isInProduction(r)} />
               {r.analysisCode ? (
                 <span

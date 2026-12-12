@@ -492,7 +492,7 @@ export interface ClientRow extends ReferenceRow {
    * validade, classificação) — em branco, só o modelo DataPulse é oferecido
    * para impressão da reunião. */
   meetingFormCode: string | null;
-  _count: { projects: number };
+  _count: { projects: number; issueTypes: number };
 }
 
 export interface DisciplineRow extends ReferenceRow {
@@ -541,6 +541,9 @@ export interface RevisionRow {
   analyzedAt: Date | null;
   externalUrl: string | null;
   notes: string | null;
+  /** Tipo de emissão do cliente escolhido no envio (código e descrição copiados). */
+  issueTypeCode?: string | null;
+  issueTypeName?: string | null;
   specialist: { id: string; name: string } | null;
   analysisCode: { id: string; tag: string; name: string } | null;
   /** Pacote de revisão (Tarefa) em que foi emitida. Nulo só no legado sem backfill. */
@@ -629,7 +632,7 @@ export interface DocumentDetailRow extends DocumentTableRow {
   /// `organizationId` vem junto porque a página do documento usa ele para
   /// barrar acesso a documento de outra organização (Document não tem
   /// organizationId próprio — herda via projeto).
-  project: { id: string; name: string; status: ProjectStatusValue; organizationId: string };
+  project: { id: string; name: string; status: ProjectStatusValue; organizationId: string; clientId?: string | null };
   notes: string | null;
   createdAt: Date;
   /// Ids dos vínculos, para preencher o formulário de edição dos dados.

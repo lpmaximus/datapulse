@@ -55,7 +55,7 @@ export default async function RegistersPage() {
         phone: true,
         meetingFormCode: true,
         isActive: true,
-        _count: { select: { projects: true } },
+        _count: { select: { projects: true, issueTypes: true } },
       },
     }),
     prisma.sector.findMany({
@@ -331,6 +331,7 @@ export default async function RegistersPage() {
                   <Th className="min-w-[200px]">Nome</Th>
                   <Th>Código</Th>
                   <Th className="min-w-[160px]">Contato</Th>
+                  <Th>Tipos de emissão</Th>
                   <Th align="right">Projetos</Th>
                 </tr>
               </thead>

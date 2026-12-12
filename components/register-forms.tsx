@@ -310,7 +310,7 @@ export function ClientRow({ client: c }: { client: ClientRowData }) {
   if (editing) {
     return (
       <tr className="border-b border-line last:border-0 bg-canvas/40">
-        <td colSpan={5} className="px-3 py-2">
+        <td colSpan={6} className="px-3 py-2">
           <form action={action} className="grid gap-3 py-1 sm:grid-cols-5 sm:items-end">
             <input type="hidden" name="id" value={c.id} />
             <Field label="Nome">
@@ -355,6 +355,11 @@ export function ClientRow({ client: c }: { client: ClientRowData }) {
       <Td className="text-ink-soft">{c.code ?? "—"}</Td>
       <Td className="text-ink-faint">
         {[c.contactName, c.email].filter(Boolean).join(" · ") || "—"}
+      </Td>
+      <Td>
+        <a href={`/settings/registers/clients/${c.id}`} className="text-accent hover:underline">
+          {c._count.issueTypes > 0 ? `${c._count.issueTypes} tipo(s)` : "Cadastrar"}
+        </a>
       </Td>
       <Td align="right">{c._count.projects}</Td>
     </tr>

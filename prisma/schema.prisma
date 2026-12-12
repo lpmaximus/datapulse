@@ -40,6 +40,7 @@ model Organization {
 
   users         User[]
   clients       Client[]
+  issueTypes    IssueType[]
   sectors       Sector[]
   disciplines   Discipline[]
   companies     Empresa[]
@@ -929,6 +930,14 @@ model DocumentRevision {
   /// Quantas vezes esta revisão foi submetida à análise.
   round Int @default(0)
 
+  /// Tipo de emissão do cliente escolhido no envio (ex.: IFA — Para aprovação).
+  /// Código e descrição copiados na hora, para o histórico não mudar se o
+  /// cadastro do cliente for editado depois.
+  issueTypeId   String?
+  issueType     IssueType? @relation(fields: [issueTypeId], references: [id], onDelete: SetNull)
+  issueTypeCode String?
+  issueTypeName String?
+
   /// Link para o arquivo desta revisão no sistema do cliente.
   externalUrl String?
   notes       String?
@@ -964,6 +973,7 @@ model DocumentRevision {
   markups DocumentMarkup[]
 
   @@unique([documentId, name])
+  @@index([issueTypeId])
   @@index([milestoneId])
   @@index([documentId, sequence])
   @@index([status])
@@ -1218,9 +1228,46 @@ model Client {
 
   projects     Project[]
   measurements Measurement[]
+  /// Tipos de emissão do cliente (código + descrição do selo), ver IssueType.
+  issueTypes   IssueType[]
 
   @@unique([organizationId, name])
   @@index([isActive])
+}
+
+/**
+ * Tipo de emissão do cliente (código + descrição do selo, ex.: IFA "Para
+ * aprovação", IFC "Para construção", VOD "Cancelado"). A lista é do cliente e
+ * muda de um cliente para outro; o DataPulse só oferece uma lista inicial.
+ * Sem restrição (listas vazias), o código vale em qualquer fase e tipo de
+ * documento. Regras em lib/revision-lifecycle.ts.
+ */
+model IssueType {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clientId       String
+  client         Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  code        String
+  description String
+  /// Emissão com este código encerra o documento (ex.: VOD — Cancelado).
+  closesDocument Boolean @default(false)
+  /// Fases em que vale: "ALPHA" (antes da 1ª aprovação) e/ou "NUMERIC". Vazio = todas.
+  phases        String[]
+  /// Tipos de documento em que vale (Document.type). Vazio = todos.
+  documentTypes String[]
+
+  sortOrder Int     @default(0)
+  isActive  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  revisions DocumentRevision[]
+
+  @@unique([clientId, code])
+  @@index([organizationId])
 }
 
 model Sector {

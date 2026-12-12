@@ -17,7 +17,6 @@ import {
   isOutcomeAction,
   isRegistrationEvent,
   isRevisionOpen,
-  nextRevisionName,
   nextRound,
   parseProgress,
   parseSheetCount,
@@ -33,6 +32,12 @@ import {
 } from "@/lib/documents";
 import { canSeeProject } from "@/lib/server/project-access";
 import { reviewDueDate } from "@/lib/business-days";
+import {
+  applicableIssueTypes,
+  FIRST_REVISION_NAME,
+  phaseOfName,
+  suggestRevision,
+} from "@/lib/revision-lifecycle";
 
 function str(fd: FormData, key: string): string {
   return String(fd.get(key) ?? "").trim();
@@ -145,7 +150,7 @@ export async function createDocument(
     if (packageError) return { error: packageError };
   }
 
-  const revisionName = str(formData, "revisionName") || "R00";
+  const revisionName = str(formData, "revisionName") || FIRST_REVISION_NAME;
 
   // Vencimento padrão: entrada (envio da projetista) + 5 dias úteis. O prazo
   // digitado é a exceção do gerente. Sem data de envio, o prazo nasce quando a
@@ -211,6 +216,33 @@ export async function createDocument(
   return { created: number ? `${number} — ${name}` : name, at: Date.now() };
 }
 
+/**
+ * Tipo de emissão escolhido no envio. Exigido só quando o cliente do projeto
+ * tem códigos ativos que valem para a fase (lida do nome da revisão) e o tipo
+ * do documento; o código e a descrição são copiados para a revisão.
+ */
+async function resolveIssueType(
+  clientId: string | null,
+  revisionName: string,
+  documentType: string | null,
+  chosenId: string,
+): Promise<{ value: { id: string; code: string; description: string } | null } | { error: string }> {
+  if (!clientId) return { value: null };
+  const types = applicableIssueTypes(
+    await prisma.issueType.findMany({
+      where: { clientId, isActive: true },
+      select: { id: true, code: true, description: true, closesDocument: true, phases: true, documentTypes: true, isActive: true },
+    }),
+    phaseOfName(revisionName),
+    documentType,
+  );
+  if (types.length === 0) return { value: null };
+  if (!chosenId) return { error: "Escolha o tipo de emissão do cliente." };
+  const t = types.find((x) => x.id === chosenId);
+  if (!t) return { error: "Tipo de emissão inválido para esta revisão. Recarregue a tela." };
+  return { value: { id: t.id, code: t.code, description: t.description } };
+}
+
 export interface TransitionState {
   error?: string;
   ok?: boolean;
@@ -244,12 +276,14 @@ export async function submitRevision(
       milestoneId: true,
       sequence: true,
       productionProgress: true,
+      name: true,
       document: {
         select: {
           id: true,
           projectId: true,
           responsibleId: true,
-          project: { select: { status: true, organizationId: true } },
+          type: true,
+          project: { select: { status: true, organizationId: true, clientId: true } },
         },
       },
     },
@@ -286,6 +320,16 @@ export async function submitRevision(
     );
     if (packageError) return { error: packageError };
   }
+
+  // Tipo de emissão do cliente: obrigatório quando o cliente do projeto tem
+  // códigos que valem para esta fase e este tipo de documento.
+  const issueType = await resolveIssueType(
+    revision.document.project.clientId,
+    revision.name,
+    revision.document.type,
+    str(formData, "issueTypeId"),
+  );
+  if ("error" in issueType) return { error: issueType.error };
 
   const specialistId = str(formData, "specialistId") || null;
   let specialistName: string | null = null;
@@ -404,6 +448,13 @@ export async function submitRevision(
           : {}),
         analysisCodeId: null,
         analyzedAt: null,
+        ...(issueType.value
+          ? {
+              issueTypeId: issueType.value.id,
+              issueTypeCode: issueType.value.code,
+              issueTypeName: issueType.value.description,
+            }
+          : {}),
       },
     }),
     ...(enteringPackage && revision.productionProgress !== 100
@@ -623,7 +674,12 @@ export async function createRevision(
     if (packageError) return { error: packageError };
   }
 
-  const name = str(formData, "name") || nextRevisionName(last?.name ?? null);
+  const history = await prisma.documentRevision.findMany({
+    where: { documentId },
+    orderBy: { sequence: "asc" },
+    select: { name: true, status: true },
+  });
+  const name = str(formData, "name") || suggestRevision(history).name;
 
   const duplicate = await prisma.documentRevision.findFirst({
     where: { documentId, name },
