@@ -10,7 +10,7 @@ export interface FileState {
   canAttach: boolean;
   canRemove: boolean;
   /** Marcações sobre o PDF da emissão. */
-  markups?: { total: number; open: number; addressed: number; notAddressed: number };
+  markups?: { total: number; open: number; addressed: number; notAddressed: number; checked: number };
 }
 
 /** Revisões do documento, da mais recente para a mais antiga. */
@@ -93,18 +93,21 @@ export function RevisionList({
                 canRemove={issueFiles[r.id].canRemove}
                 emptyLabel="sem PDF anexado"
               />
-              {issueFiles[r.id].file && issueFiles[r.id].markups?.total ? (
+              {issueFiles[r.id].file && (issueFiles[r.id].markups?.total || issueFiles[r.id].markups?.checked) ? (
                 <a
                   href={`/projects/${projectId}/files/${issueFiles[r.id].file!.id}`}
                   className="mt-0.5 inline-block text-xs text-ink-soft hover:text-accent"
                 >
-                  {issueFiles[r.id].markups!.total} marcação(ões) ·{" "}
+                  {issueFiles[r.id].markups!.total} pendência(s) ·{" "}
                   <span className="text-red-700">{issueFiles[r.id].markups!.open} aberta(s)</span>
                   {issueFiles[r.id].markups!.addressed ? (
                     <span className="text-green-700"> · {issueFiles[r.id].markups!.addressed} atendida(s)</span>
                   ) : null}
                   {issueFiles[r.id].markups!.notAddressed ? (
                     <span className="text-red-700"> · {issueFiles[r.id].markups!.notAddressed} não atendida(s)</span>
+                  ) : null}
+                  {issueFiles[r.id].markups!.checked ? (
+                    <span className="text-ink-faint"> · {issueFiles[r.id].markups!.checked} indicação(ões)</span>
                   ) : null}
                 </a>
               ) : null}

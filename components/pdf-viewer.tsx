@@ -8,18 +8,29 @@ import {
   Cloud,
   Download,
   Hand,
-  Pencil,
+  Highlighter,
   Square,
   Type,
   Maximize,
+  MessageSquareText,
   MoveHorizontal,
   RotateCw,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
-import { MarkupOverlay, MarkupPanel, type Draft, type MarkupConfig, type MarkupItem } from "@/components/pdf-markups";
-import type { MarkupKind } from "@/lib/markups";
+import {
+  ColorDot,
+  MarkupOverlay,
+  MarkupPanel,
+  draftNeedsText,
+  saveQuickMark,
+  type Draft,
+  type MarkupConfig,
+  type MarkupItem,
+} from "@/components/pdf-markups";
+import { useRouter } from "next/navigation";
+import { COLOR_INFO, MARKUP_COLORS, STROKE_OPTIONS, isIssueColor, type MarkupColor, type MarkupKind } from "@/lib/markups";
 import {
   baseRenderScale,
   clampPage,
@@ -55,7 +66,8 @@ const TOOLS: { kind: MarkupKind; label: string; icon: React.ReactNode }[] = [
   { kind: "RECT", label: "Retângulo", icon: <Square size={14} /> },
   { kind: "ARROW", label: "Seta", icon: <ArrowUpRight size={15} /> },
   { kind: "TEXT", label: "Texto", icon: <Type size={15} /> },
-  { kind: "INK", label: "Caneta", icon: <Pencil size={14} /> },
+  { kind: "CALLOUT", label: "Texto com seta", icon: <MessageSquareText size={15} /> },
+  { kind: "INK", label: "Caneta", icon: <Highlighter size={15} /> },
 ];
 
 export function PdfViewer({
@@ -94,6 +106,12 @@ export function PdfViewer({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const focusOn = useRef<MarkupItem | null>(null);
+  const router = useRouter();
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [color, setColor] = useState<MarkupColor>("RED");
+  const [shapeWidth, setShapeWidth] = useState<number>(2);
+  const [inkWidth, setInkWidth] = useState<number>(8);
+  const strokeWidth = tool === "INK" ? inkWidth : shapeWidth;
 
   // Tamanho da página em pontos, já com a rotação aplicada.
   const pageSize: Size | null = page
@@ -401,14 +419,52 @@ export function PdfViewer({
               <button
                 key={t.kind}
                 type="button"
-                className={`${btn} ${tool === t.kind ? "bg-red-50 text-red-700" : ""}`}
+                className={`${btn} ${tool === t.kind ? "bg-canvas font-medium text-ink ring-1 ring-line" : ""}`}
                 onClick={() => setTool(tool === t.kind ? null : t.kind)}
                 aria-pressed={tool === t.kind}
-                title={`${t.label} — desenhe na folha (Esc cancela)`}
+                title={
+                  t.kind === "INK"
+                    ? "Caneta (marca-texto translúcido) — passe sobre a área"
+                    : t.kind === "CALLOUT"
+                      ? "Texto com seta — clique no ponto a indicar e arraste até onde quer a caixa de texto"
+                      : `${t.label} — desenhe na folha (Esc cancela)`
+                }
               >
                 {t.icon} <span className="hidden xl:inline">{t.label}</span>
               </button>
             ))}
+            <span className="mx-1 h-5 w-px bg-line" />
+            <span className="flex items-center gap-0.5" role="radiogroup" aria-label="Cor da marcação">
+              {MARKUP_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={color === c}
+                  onClick={() => setColor(c)}
+                  title={`${COLOR_INFO[c].label} — ${COLOR_INFO[c].meaning}`}
+                  className={`flex h-7 w-7 items-center justify-center rounded-md ${color === c ? "bg-canvas ring-1 ring-ink-soft" : "hover:bg-canvas"}`}
+                >
+                  <ColorDot color={c} className="h-4 w-4" />
+                </button>
+              ))}
+            </span>
+            <select
+              aria-label="Espessura do traço"
+              title="Espessura do traço"
+              value={strokeWidth}
+              onChange={(e) => (tool === "INK" ? setInkWidth : setShapeWidth)(Number(e.target.value))}
+              className="h-8 rounded-md border border-line bg-surface px-1.5 text-[13px] text-ink-body"
+            >
+              {(tool === "INK" ? STROKE_OPTIONS.ink : STROKE_OPTIONS.shape).map((o) => (
+                <option key={o.pt} value={o.pt}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <span className="hidden text-[11px] text-ink-faint 2xl:inline">
+              {isIssueColor(color) ? "pendência" : "indicação"}: {COLOR_INFO[color].meaning.replace(" (não gera pendência)", "")}
+            </span>
           </>
         ) : null}
 
@@ -475,10 +531,21 @@ export function PdfViewer({
                   page={pageNum}
                   items={markup.items}
                   tool={markup.canCreate ? tool : null}
+                  color={color}
+                  strokeWidth={strokeWidth}
                   draft={draft}
                   selectedId={selectedId}
                   onDraftChange={setDraft}
-                  onDraftDone={setDraft}
+                  onDraftDone={(d) => {
+                    if (draftNeedsText(d)) return setDraft(d);
+                    // Indicação (amarelo/verde) sem texto: salva na hora; fica tracejada até confirmar.
+                    setDraft(d);
+                    void saveQuickMark(markup.revisionId, d).then((err) => {
+                      setCheckError(err);
+                      setDraft(null);
+                      if (!err) router.refresh();
+                    });
+                  }}
                   onSelect={(id) => {
                     setSelectedId(id);
                     document.getElementById(`markup-${id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -496,6 +563,7 @@ export function PdfViewer({
       </div>
       {markup ? (
         <aside className="max-h-96 border-t border-line lg:h-[calc(100vh-13rem)] lg:max-h-none lg:min-h-[420px] lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0">
+          {checkError ? <p className="m-2 rounded bg-red-50 px-2 py-1 text-xs text-red-700">{checkError}</p> : null}
           <MarkupPanel
             config={markup}
             draft={draft}

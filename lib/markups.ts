@@ -2,10 +2,17 @@
  * Marcações sobre o PDF da revisão — regras puras (test/markups.test.mjs).
  *
  * Decisões de 12/12/2026 (Luiz Paulo):
- * - Cores: vermelho = analista/cliente (marcação aberta), azul = resposta da
- *   projetista, verde = atendido.
+ * - A cor é a situação, pela tabela clássica de CQP: vermelho = correção,
+ *   alteração ou acréscimo; azul = excluir/apagar do desenho (ambas são
+ *   pendência: número, comentário, status e resposta); amarelo = conferido;
+ *   verde = correção confirmada (ambas só indicação: sem número nem resposta,
+ *   fora das contagens de pendência).
+ * - Todo desenho tem cor e espessura escolhidas; a caneta é marca-texto
+ *   translúcido.
  * - Status e resposta já na primeira entrega.
  * - Analista da vez e gerente marcam; a projetista só responde.
+ *
+ * Texto com seta (CALLOUT): 2 pontos — [ponta da seta, posição da caixa].
  *
  * Ciclo: o analista marca enquanto a revisão está em análise (e só ele, ou o
  * gerente, edita/remove a própria marcação até o parecer). Depois do parecer
@@ -13,18 +20,76 @@
  * atendido + texto).
  */
 
-export type MarkupKind = "CLOUD" | "RECT" | "ARROW" | "TEXT" | "INK";
+export type MarkupKind = "CLOUD" | "RECT" | "ARROW" | "TEXT" | "INK" | "CALLOUT";
+export type MarkupColor = "RED" | "BLUE" | "YELLOW" | "GREEN";
 export type MarkupStatus = "OPEN" | "ADDRESSED" | "NOT_ADDRESSED";
 export type Point = [number, number];
 
-export const MARKUP_KINDS: MarkupKind[] = ["CLOUD", "RECT", "ARROW", "TEXT", "INK"];
+export const MARKUP_KINDS: MarkupKind[] = ["CLOUD", "RECT", "ARROW", "TEXT", "CALLOUT", "INK"];
+export const MARKUP_COLORS: MarkupColor[] = ["RED", "BLUE", "YELLOW", "GREEN"];
+
+/** Tabela de cores (situação). */
+export const COLOR_INFO: Record<MarkupColor, { label: string; meaning: string; hex: string; issue: boolean }> = {
+  RED: { label: "Vermelho", meaning: "Correção, alteração ou acréscimo", hex: "#dc2626", issue: true },
+  BLUE: { label: "Azul", meaning: "Excluir / apagar do desenho", hex: "#2563eb", issue: true },
+  YELLOW: { label: "Amarelo", meaning: "Conferido e aprovado (não gera pendência)", hex: "#eab308", issue: false },
+  GREEN: { label: "Verde", meaning: "Correção confirmada (não gera pendência)", hex: "#16a34a", issue: false },
+};
+
+/** Vermelho e azul pedem ação (pendência); amarelo e verde são indicação. */
+export function isIssueColor(color: MarkupColor): boolean {
+  return COLOR_INFO[color].issue;
+}
+
+/** Marcação de indicação (amarelo/verde): sem número, comentário opcional, sem resposta. */
+export function isCheckMark(m: { color: MarkupColor }): boolean {
+  return !isIssueColor(m.color);
+}
+
+export function parseColor(v: unknown): MarkupColor | null {
+  return MARKUP_COLORS.includes(v as MarkupColor) ? (v as MarkupColor) : null;
+}
+
+/** Espessuras oferecidas (pontos do PDF): formas e marca-texto têm escalas próprias. */
+export const STROKE_OPTIONS = {
+  shape: [
+    { label: "Fino", pt: 1 },
+    { label: "Médio", pt: 2 },
+    { label: "Grosso", pt: 4 },
+    { label: "Extra", pt: 7 },
+  ],
+  ink: [
+    { label: "Fino", pt: 4 },
+    { label: "Médio", pt: 8 },
+    { label: "Grosso", pt: 14 },
+    { label: "Extra", pt: 24 },
+  ],
+} as const;
+
+export function defaultStroke(kind: MarkupKind): number {
+  return kind === "INK" ? 8 : 2;
+}
+
+/** Espessura aceita (0,5 a 40 pt); inválida ou vazia = padrão da ferramenta. */
+export function parseStrokeWidth(kind: MarkupKind, v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return defaultStroke(kind);
+  return Math.min(40, Math.max(0.5, Math.round(n * 10) / 10));
+}
+
+/** Espessura na tela: acompanha o zoom, com um mínimo para continuar visível. */
+export function screenStroke(kind: MarkupKind, pt: number | null | undefined, scale: number): number {
+  const w = (pt ?? defaultStroke(kind)) * scale;
+  return Math.max(kind === "INK" ? 3 : 1.5, w);
+}
 
 export const KIND_LABEL: Record<MarkupKind, string> = {
   CLOUD: "Nuvem",
   RECT: "Retângulo",
   ARROW: "Seta",
   TEXT: "Texto",
-  INK: "Caneta",
+  INK: "Caneta (marca-texto)",
+  CALLOUT: "Texto com seta",
 };
 
 export const STATUS_LABEL: Record<MarkupStatus, string> = {
@@ -33,15 +98,15 @@ export const STATUS_LABEL: Record<MarkupStatus, string> = {
   NOT_ADDRESSED: "Não atendida",
 };
 
-export const MARKUP_COLOR = {
-  analyst: "#dc2626",
-  reply: "#2563eb",
+/** Cores de interface: resposta da projetista (texto do painel) e "atendida". */
+export const UI_COLOR = {
+  reply: "#334155",
   addressed: "#16a34a",
 } as const;
 
-/** Cor do desenho na folha pelo status. */
-export function markupColor(status: MarkupStatus): string {
-  return status === "ADDRESSED" ? MARKUP_COLOR.addressed : MARKUP_COLOR.analyst;
+/** Cor do número na folha: a da marcação, ou verde quando já atendida. */
+export function badgeColor(m: { color: MarkupColor; status: MarkupStatus }): string {
+  return m.status === "ADDRESSED" ? UI_COLOR.addressed : COLOR_INFO[m.color].hex;
 }
 
 export const MAX_COMMENT = 2000;
@@ -119,24 +184,30 @@ export function cleanComment(v: unknown): string | null {
   return s.slice(0, MAX_COMMENT);
 }
 
-/** Próximo número da marcação na revisão. */
-export function nextMarkupNumber(existing: number[]): number {
-  return existing.length ? Math.max(...existing) + 1 : 1;
+/** Próximo número da marcação na revisão (indicação amarela/verde não tem número). */
+export function nextMarkupNumber(existing: (number | null)[]): number {
+  const used = existing.filter((n): n is number => typeof n === "number");
+  return used.length ? Math.max(...used) + 1 : 1;
 }
 
 export interface MarkupSummary {
+  /** Pendências (vermelho/azul); indicações amarelas/verdes ficam fora. */
   total: number;
   open: number;
   addressed: number;
   notAddressed: number;
+  /** Indicações (amarelo = conferido, verde = correção confirmada). */
+  checked: number;
 }
 
-export function summarizeMarkups(items: { status: MarkupStatus }[]): MarkupSummary {
+export function summarizeMarkups(items: { status: MarkupStatus; color?: MarkupColor }[]): MarkupSummary {
+  const issues = items.filter((m) => !m.color || isIssueColor(m.color));
   return {
-    total: items.length,
-    open: items.filter((m) => m.status === "OPEN").length,
-    addressed: items.filter((m) => m.status === "ADDRESSED").length,
-    notAddressed: items.filter((m) => m.status === "NOT_ADDRESSED").length,
+    total: issues.length,
+    open: issues.filter((m) => m.status === "OPEN").length,
+    addressed: issues.filter((m) => m.status === "ADDRESSED").length,
+    notAddressed: issues.filter((m) => m.status === "NOT_ADDRESSED").length,
+    checked: items.length - issues.length,
   };
 }
 
