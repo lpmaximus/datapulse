@@ -215,3 +215,14 @@ test("tipo de linha, caixa do texto com seta, mover e redimensionar", async () =
   assert.deepEqual(m.nearestEdgeMid(r, [0, 125]), [100, 125]);
   assert.deepEqual(m.nearestEdgeMid(r, [200, 400]), [200, 150]);
 });
+
+test("pendências por origem: fatia de cada uma; IA só quando houver", async () => {
+  const { originBreakdown } = await import("../lib/markups.ts");
+  assert.deepEqual(originBreakdown({ SELF_REVIEW: 2, VERIFICATION: 1, CLIENT: 1, AI: 0 }), [
+    { origin: "SELF_REVIEW", count: 2, pct: 50 },
+    { origin: "VERIFICATION", count: 1, pct: 25 },
+    { origin: "CLIENT", count: 1, pct: 25 },
+  ]);
+  assert.equal(originBreakdown({ SELF_REVIEW: 0, VERIFICATION: 0, CLIENT: 0, AI: 1 }).length, 4);
+  assert.equal(originBreakdown({ SELF_REVIEW: 0, VERIFICATION: 0, CLIENT: 0, AI: 0 })[0].pct, 0);
+});

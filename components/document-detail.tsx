@@ -83,6 +83,7 @@ import {
   type InternalStage,
 } from "@/lib/revision-lifecycle";
 import { StartSelfReviewForm, SendToVerificationForm, VerifierOpinionForm } from "@/components/internal-review";
+import { OriginBreakdown } from "@/components/origin-breakdown";
 
 const REVISION_SELECT = {
   id: true,
@@ -566,6 +567,12 @@ export async function DocumentDetail({
           />
         </Card>
       </section>
+
+      {summarizeMarkups(allMarkups).total > 0 ? (
+        <Card>
+          <OriginBreakdown byOrigin={summarizeMarkups(allMarkups).byOrigin} />
+        </Card>
+      ) : null}
 
       {rework >= 2 ? (
         <p className="rounded-md border border-orange-200 bg-orange-50 px-4 py-2 text-sm text-orange-800">

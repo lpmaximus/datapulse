@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { OriginBreakdown } from "@/components/origin-breakdown";
+import type { MarkupOrigin } from "@/lib/markups";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser, canManageProjects } from "@/lib/authz";
@@ -47,6 +49,15 @@ export default async function ProjectDocumentsPage({
     select: DOCUMENT_SELECT,
   });
 
+  // Onde as pendências do projeto foram achadas (autorrevisão, verificação, cliente).
+  const originRows = await prisma.documentMarkup.groupBy({
+    by: ["origin"],
+    where: { organizationId: user.organizationId, color: { in: ["RED", "BLUE"] }, revision: { document: { projectId: id } } },
+    _count: { _all: true },
+  });
+  const byOrigin = { SELF_REVIEW: 0, VERIFICATION: 0, CLIENT: 0, AI: 0 } as Record<MarkupOrigin, number>;
+  for (const r of originRows) byOrigin[r.origin as MarkupOrigin] = r._count._all;
+
   // Projeto pausado/encerrado não recebe documento novo.
   const canManage = canManageProjects(user) && isProjectWritable(project.status);
 
@@ -86,6 +97,9 @@ export default async function ProjectDocumentsPage({
           <p className="text-sm text-ink-soft">
             Cada documento guarda o trâmite completo, da criação à aprovação final.
           </p>
+          <div className="mt-3 max-w-xl">
+            <OriginBreakdown byOrigin={byOrigin} title="Pendências do projeto por origem" />
+          </div>
           {project.status !== "ACTIVE" ? (
             <div className="mt-3">
               <ReadOnlyBanner status={project.status} />
