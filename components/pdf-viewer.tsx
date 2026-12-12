@@ -20,17 +20,19 @@ import {
 } from "lucide-react";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 import {
-  ColorDot,
+  FormatPanel,
   MarkupOverlay,
   MarkupPanel,
   draftNeedsText,
+  patchMarkup,
   saveQuickMark,
   type Draft,
   type MarkupConfig,
   type MarkupItem,
+  type MarkupStyle,
 } from "@/components/pdf-markups";
 import { useRouter } from "next/navigation";
-import { COLOR_INFO, MARKUP_COLORS, STROKE_OPTIONS, isIssueColor, type MarkupColor, type MarkupKind } from "@/lib/markups";
+import { KIND_LABEL, defaultStroke, type MarkupKind, type MarkupLineStyle, type MarkupColor } from "@/lib/markups";
 import {
   baseRenderScale,
   clampPage,
@@ -108,10 +110,27 @@ export function PdfViewer({
   const focusOn = useRef<MarkupItem | null>(null);
   const router = useRouter();
   const [checkError, setCheckError] = useState<string | null>(null);
+  // Formato do próximo desenho (painel da esquerda).
   const [color, setColor] = useState<MarkupColor>("RED");
   const [shapeWidth, setShapeWidth] = useState<number>(2);
   const [inkWidth, setInkWidth] = useState<number>(8);
-  const strokeWidth = tool === "INK" ? inkWidth : shapeWidth;
+  const [lineStyle, setLineStyle] = useState<MarkupLineStyle>("SOLID");
+  const newStyle: MarkupStyle = { color, strokeWidth: tool === "INK" ? inkWidth : shapeWidth, lineStyle };
+  const selectedItem = markup?.items.find((m) => m.id === selectedId) ?? null;
+  const editSelected = !tool && selectedItem?.canEdit ? selectedItem : null;
+
+  const applyNewStyle = (p: Partial<MarkupStyle>) => {
+    if (p.color) setColor(p.color);
+    if (p.lineStyle) setLineStyle(p.lineStyle);
+    if (p.strokeWidth) (tool === "INK" ? setInkWidth : setShapeWidth)(p.strokeWidth);
+  };
+  const applySelectedStyle = (p: Partial<MarkupStyle>) => {
+    if (!editSelected) return;
+    void patchMarkup(editSelected.id, p).then((err) => {
+      setCheckError(err);
+      if (!err) router.refresh();
+    });
+  };
 
   // Tamanho da página em pontos, já com a rotação aplicada.
   const pageSize: Size | null = page
@@ -307,9 +326,10 @@ export function PdfViewer({
 
   function onKey(e: React.KeyboardEvent) {
     if (e.target instanceof HTMLInputElement) return;
-    if (e.key === "Escape" && (draft || tool)) {
+    if (e.key === "Escape" && (draft || tool || selectedId)) {
       if (draft) setDraft(null);
-      else setTool(null);
+      else if (tool) setTool(null);
+      else setSelectedId(null);
       e.preventDefault();
       return;
     }
@@ -433,38 +453,6 @@ export function PdfViewer({
                 {t.icon} <span className="hidden xl:inline">{t.label}</span>
               </button>
             ))}
-            <span className="mx-1 h-5 w-px bg-line" />
-            <span className="flex items-center gap-0.5" role="radiogroup" aria-label="Cor da marcação">
-              {MARKUP_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={color === c}
-                  onClick={() => setColor(c)}
-                  title={`${COLOR_INFO[c].label} — ${COLOR_INFO[c].meaning}`}
-                  className={`flex h-7 w-7 items-center justify-center rounded-md ${color === c ? "bg-canvas ring-1 ring-ink-soft" : "hover:bg-canvas"}`}
-                >
-                  <ColorDot color={c} className="h-4 w-4" />
-                </button>
-              ))}
-            </span>
-            <select
-              aria-label="Espessura do traço"
-              title="Espessura do traço"
-              value={strokeWidth}
-              onChange={(e) => (tool === "INK" ? setInkWidth : setShapeWidth)(Number(e.target.value))}
-              className="h-8 rounded-md border border-line bg-surface px-1.5 text-[13px] text-ink-body"
-            >
-              {(tool === "INK" ? STROKE_OPTIONS.ink : STROKE_OPTIONS.shape).map((o) => (
-                <option key={o.pt} value={o.pt}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <span className="hidden text-[11px] text-ink-faint 2xl:inline">
-              {isIssueColor(color) ? "pendência" : "indicação"}: {COLOR_INFO[color].meaning.replace(" (não gera pendência)", "")}
-            </span>
           </>
         ) : null}
 
@@ -477,6 +465,32 @@ export function PdfViewer({
       </div>
 
       <div className="flex flex-col lg:flex-row">
+      {markup && (tool && markup.canCreate || editSelected) ? (
+        <aside className="border-b border-line lg:h-[calc(100vh-13rem)] lg:min-h-[420px] lg:w-52 lg:shrink-0 lg:border-b-0 lg:border-r">
+          {editSelected ? (
+            <FormatPanel
+              heading={`${editSelected.number != null ? `Marcação ${editSelected.number}` : "Indicação"} · ${KIND_LABEL[editSelected.kind]}`}
+              kind={editSelected.kind}
+              value={{
+                color: editSelected.color,
+                strokeWidth: editSelected.strokeWidth ?? defaultStroke(editSelected.kind),
+                lineStyle: editSelected.lineStyle,
+              }}
+              lockCategory
+              onChange={applySelectedStyle}
+              onClose={() => setSelectedId(null)}
+            />
+          ) : (
+            <FormatPanel
+              heading={`Formatação · ${KIND_LABEL[tool!]}`}
+              kind={tool!}
+              value={newStyle}
+              lockCategory={false}
+              onChange={applyNewStyle}
+            />
+          )}
+        </aside>
+      ) : null}
       <div
         ref={scroller}
         tabIndex={0}
@@ -498,7 +512,12 @@ export function PdfViewer({
           el.scrollLeft = d.left - (e.clientX - d.x);
           el.scrollTop = d.top - (e.clientY - d.y);
         }}
-        onPointerUp={() => (drag.current = null)}
+        onPointerUp={(e) => {
+          const d = drag.current;
+          drag.current = null;
+          // Clique sem arrastar na área vazia: tira a seleção.
+          if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) setSelectedId(null);
+        }}
         onPointerCancel={() => (drag.current = null)}
         className="relative h-[calc(100vh-13rem)] min-h-[420px] flex-1 cursor-grab select-none overflow-auto bg-sunken outline-none active:cursor-grabbing"
         aria-label={`Visualização de ${fileName}`}
@@ -531,8 +550,13 @@ export function PdfViewer({
                   page={pageNum}
                   items={markup.items}
                   tool={markup.canCreate ? tool : null}
-                  color={color}
-                  strokeWidth={strokeWidth}
+                  style={newStyle}
+                  onGeometryCommit={(id, points) => {
+                    void patchMarkup(id, { points }).then((err) => {
+                      setCheckError(err);
+                      router.refresh();
+                    });
+                  }}
                   draft={draft}
                   selectedId={selectedId}
                   onDraftChange={setDraft}
@@ -563,8 +587,8 @@ export function PdfViewer({
       </div>
       {markup ? (
         <aside className="max-h-96 border-t border-line lg:h-[calc(100vh-13rem)] lg:max-h-none lg:min-h-[420px] lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0">
-          {checkError ? <p className="m-2 rounded bg-red-50 px-2 py-1 text-xs text-red-700">{checkError}</p> : null}
           <MarkupPanel
+            error={checkError}
             config={markup}
             draft={draft}
             selectedId={selectedId}

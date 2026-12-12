@@ -115,3 +115,26 @@ test("Texto com seta: ponta + caixa", () => {
   assert.deepEqual(parseGeometry("CALLOUT", { points: [[100, 100], [300, 200]] }), { points: [[100, 100], [300, 200]] });
   assert.equal(parseGeometry("CALLOUT", { points: [[100, 100]] }), null);
 });
+
+test("tipo de linha, caixa do texto com seta, mover e redimensionar", async () => {
+  const m = await import("../lib/markups.ts");
+  assert.equal(m.parseLineStyle("DASHDOT"), "DASHDOT");
+  assert.equal(m.parseLineStyle("WAVY"), null);
+  assert.equal(m.dashArray("SOLID", 2), undefined);
+  assert.equal(m.dashArray("DASHED", 2), "8.0 6.0");
+  assert.ok(m.dashArray("DOTTED", 2).startsWith("0.1 "));
+  // caixa: 3 pontos (novo) e 2 pontos (antigo) → sempre 3
+  assert.deepEqual(m.parseGeometry("CALLOUT", { points: [[0, 0], [100, 100], [250, 60]] }).points.length, 3);
+  assert.equal(m.parseGeometry("CALLOUT", { points: [[0, 0], [100, 100], [102, 99]] }), null); // caixa minúscula
+  const legacy = m.calloutPoints([[0, 0], [100, 100]]);
+  assert.equal(legacy.length, 3);
+  assert.equal(Math.abs(legacy[2][0] - legacy[1][0]), m.CALLOUT_DEFAULT.w);
+  assert.ok(m.calloutPoints([[200, 0], [100, 100]])[2][0] < 100); // cresce para o lado oposto à ponta
+  assert.deepEqual(m.translatePoints([[1, 1], [2, 3]], 10, -5), [[11, -4], [12, -2]]);
+  const r = { x: 100, y: 100, w: 200, h: 50 };
+  assert.deepEqual(m.resizeRect(r, "e", 30, 0), { x: 100, y: 100, w: 230, h: 50 });
+  assert.deepEqual(m.resizeRect(r, "nw", 20, 10), { x: 120, y: 110, w: 180, h: 40 });
+  assert.deepEqual(m.resizeRect(r, "w", 500, 0), { x: 270, y: 100, w: 30, h: 50 }); // não fica menor que o mínimo
+  assert.deepEqual(m.nearestEdgeMid(r, [0, 125]), [100, 125]);
+  assert.deepEqual(m.nearestEdgeMid(r, [200, 400]), [200, 150]);
+});

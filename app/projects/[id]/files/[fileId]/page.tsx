@@ -10,7 +10,7 @@ import { isProjectWritable } from "@/lib/tasks";
 import { PdfViewer } from "@/components/pdf-viewer";
 import type { MarkupConfig } from "@/components/pdf-markups";
 import { actorFor } from "@/lib/server/markups";
-import { canCreateMarkup, canEditMarkup, canReplyMarkup, type MarkupColor, type MarkupKind, type MarkupStatus, type Point } from "@/lib/markups";
+import { canCreateMarkup, canEditMarkup, canReplyMarkup, type MarkupColor, type MarkupKind, type MarkupLineStyle, type MarkupStatus, type Point } from "@/lib/markups";
 
 export const dynamic = "force-dynamic";
 
@@ -83,6 +83,7 @@ export default async function ProjectFileViewPage({
         kind: true,
         color: true,
         strokeWidth: true,
+        lineStyle: true,
         geometry: true,
         comment: true,
         authorId: true,
@@ -102,7 +103,7 @@ export default async function ProjectFileViewPage({
       canCreate,
       canReply,
       note: canCreate
-        ? "Escolha ferramenta, cor e espessura e desenhe na folha. Vermelho e azul viram pendência; amarelo e verde são só indicação."
+        ? "Escolha uma ferramenta e desenhe na folha (formatação à esquerda). Clique numa marcação para movê-la ou reformatá-la até o parecer. Vermelho e azul viram pendência; amarelo e verde são só indicação."
         : canReply
           ? "Responda cada marcação: Atendida ou Não atendida."
           : rev.status === "DRAFT"
@@ -117,6 +118,7 @@ export default async function ProjectFileViewPage({
         kind: m.kind as MarkupKind,
         color: m.color as MarkupColor,
         strokeWidth: m.strokeWidth,
+        lineStyle: m.lineStyle as MarkupLineStyle,
         points: ((m.geometry as { points?: Point[] })?.points ?? []) as Point[],
         comment: m.comment,
         authorName: m.authorName,

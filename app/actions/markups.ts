@@ -13,6 +13,7 @@ import {
   isIssueColor,
   nextMarkupNumber,
   parseColor,
+  parseLineStyle,
   parseStrokeWidth,
   parseGeometry,
   parseKind,
@@ -55,6 +56,7 @@ export async function createMarkup(formData: FormData): Promise<MarkupState> {
   // amarelo/verde são indicação (sem número; comentário só em texto/seta com texto).
   const color = parseColor(str(formData, "color")) ?? "RED";
   const strokeWidth = parseStrokeWidth(kind, str(formData, "strokeWidth"));
+  const lineStyle = parseLineStyle(str(formData, "lineStyle")) ?? "SOLID";
   const issue = isIssueColor(color);
   const needsText = issue || kind === "TEXT" || kind === "CALLOUT";
   const comment = cleanComment(formData.get("comment")) ?? (needsText ? null : "");
@@ -82,6 +84,7 @@ export async function createMarkup(formData: FormData): Promise<MarkupState> {
           kind,
           color,
           strokeWidth,
+          lineStyle,
           geometry,
           comment,
           authorId: me.id,
@@ -99,10 +102,11 @@ export async function createMarkup(formData: FormData): Promise<MarkupState> {
 }
 
 /**
- * Corrige comentário, cor e espessura (autor ou gerente, até o parecer).
- * A cor pode mudar dentro da mesma categoria (vermelho ↔ azul, amarelo ↔
- * verde); trocar pendência por indicação exige apagar e marcar de novo, para
- * a numeração das pendências não ter buracos nem repetições.
+ * Ajusta a marcação (autor ou gerente, só antes do parecer). Atualiza apenas
+ * os campos enviados: comentário, cor, espessura, tipo de linha e geometria
+ * (mover; redimensionar a caixa do texto com seta). A cor muda só dentro da
+ * mesma categoria (vermelho ↔ azul, amarelo ↔ verde): trocar pendência por
+ * indicação exige apagar e marcar de novo, para a numeração não ter buracos.
  */
 export async function updateMarkup(formData: FormData): Promise<MarkupState> {
   const me = await requireWriter();
@@ -110,20 +114,39 @@ export async function updateMarkup(formData: FormData): Promise<MarkupState> {
   if (!found) return { error: NOT_FOUND };
   const { markup, revision } = found;
   if (!canEditMarkup(revision.status, { ...actorFor(me, revision), isAuthor: markup.authorId === me.id })) {
-    return { error: "Depois do parecer a marcação não muda; só o autor ou o gerente editam antes disso." };
+    return { error: "Depois do parecer a marcação não muda; só o autor ou o gerente ajustam antes disso." };
   }
-  const color = parseColor(str(formData, "color")) ?? markup.color;
-  if (isIssueColor(color) !== isIssueColor(markup.color)) {
-    return { error: "Pendência (vermelho/azul) e indicação (amarelo/verde) não se trocam: remova e marque de novo." };
+  const data: Prisma.DocumentMarkupUpdateManyMutationInput = {};
+
+  if (formData.has("color")) {
+    const color = parseColor(str(formData, "color"));
+    if (!color) return { error: "Cor inválida." };
+    if (isIssueColor(color) !== isIssueColor(markup.color)) {
+      return { error: "Pendência (vermelho/azul) e indicação (amarelo/verde) não se trocam: remova e marque de novo." };
+    }
+    data.color = color;
   }
-  const needsText = isIssueColor(color) || markup.kind === "TEXT" || markup.kind === "CALLOUT";
-  const comment = cleanComment(formData.get("comment")) ?? (needsText ? null : "");
-  if (comment === null) return { error: "O comentário não pode ficar vazio." };
-  const rawWidth = str(formData, "strokeWidth");
-  await prisma.documentMarkup.updateMany({
-    where: { id: markup.id, organizationId: me.organizationId },
-    data: { comment, color, ...(rawWidth ? { strokeWidth: parseStrokeWidth(markup.kind, rawWidth) } : {}) },
-  });
+  if (formData.has("comment")) {
+    const color = (data.color as typeof markup.color | undefined) ?? markup.color;
+    const needsText = isIssueColor(color) || markup.kind === "TEXT" || markup.kind === "CALLOUT";
+    const comment = cleanComment(formData.get("comment")) ?? (needsText ? null : "");
+    if (comment === null) return { error: "O comentário não pode ficar vazio." };
+    data.comment = comment;
+  }
+  if (str(formData, "strokeWidth")) data.strokeWidth = parseStrokeWidth(markup.kind, str(formData, "strokeWidth"));
+  if (formData.has("lineStyle")) {
+    const ls = parseLineStyle(str(formData, "lineStyle"));
+    if (!ls) return { error: "Tipo de linha inválido." };
+    data.lineStyle = ls;
+  }
+  if (formData.has("geometry")) {
+    const geometry = parseGeometry(markup.kind, str(formData, "geometry"));
+    if (!geometry) return { error: "Posição inválida." };
+    data.geometry = geometry;
+  }
+  if (Object.keys(data).length === 0) return { ok: true };
+
+  await prisma.documentMarkup.updateMany({ where: { id: markup.id, organizationId: me.organizationId }, data });
   revalidate(revision.document.id, revision.document.projectId, markup.fileId);
   return { ok: true };
 }

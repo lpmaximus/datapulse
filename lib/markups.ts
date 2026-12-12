@@ -12,7 +12,11 @@
  * - Status e resposta já na primeira entrega.
  * - Analista da vez e gerente marcam; a projetista só responde.
  *
- * Texto com seta (CALLOUT): 2 pontos — [ponta da seta, posição da caixa].
+ * Texto com seta (CALLOUT): 3 pontos — [ponta da seta, canto da caixa, canto
+ * oposto]; a caixa é redimensionável. Formato antigo de 2 pontos ainda é lido.
+ *
+ * Ajustes (mover, redimensionar a caixa, formatar) seguem canEditMarkup:
+ * só antes do parecer, pelo autor ou gerente.
  *
  * Ciclo: o analista marca enquanto a revisão está em análise (e só ele, ou o
  * gerente, edita/remove a própria marcação até o parecer). Depois do parecer
@@ -22,6 +26,33 @@
 
 export type MarkupKind = "CLOUD" | "RECT" | "ARROW" | "TEXT" | "INK" | "CALLOUT";
 export type MarkupColor = "RED" | "BLUE" | "YELLOW" | "GREEN";
+export type MarkupLineStyle = "SOLID" | "DASHED" | "DOTTED" | "DASHDOT";
+
+export const LINE_STYLES: { value: MarkupLineStyle; label: string }[] = [
+  { value: "SOLID", label: "Contínua" },
+  { value: "DASHED", label: "Tracejada" },
+  { value: "DOTTED", label: "Pontilhada" },
+  { value: "DASHDOT", label: "Traço-ponto" },
+];
+
+export function parseLineStyle(v: unknown): MarkupLineStyle | null {
+  return LINE_STYLES.some((l) => l.value === v) ? (v as MarkupLineStyle) : null;
+}
+
+/** stroke-dasharray do SVG para o tipo de linha, proporcional à espessura na tela. */
+export function dashArray(style: MarkupLineStyle | null | undefined, width: number): string | undefined {
+  const w = Math.max(1, width);
+  switch (style) {
+    case "DASHED":
+      return `${(4 * w).toFixed(1)} ${(3 * w).toFixed(1)}`;
+    case "DOTTED":
+      return `0.1 ${(2.2 * w).toFixed(1)}`;
+    case "DASHDOT":
+      return `${(6 * w).toFixed(1)} ${(2.5 * w).toFixed(1)} 0.1 ${(2.5 * w).toFixed(1)}`;
+    default:
+      return undefined;
+  }
+}
 export type MarkupStatus = "OPEN" | "ADDRESSED" | "NOT_ADDRESSED";
 export type Point = [number, number];
 
@@ -171,7 +202,14 @@ export function parseGeometry(kind: MarkupKind, raw: unknown): { points: Point[]
   const n = points.length;
   if (kind === "TEXT") return n === 1 ? { points } : null;
   if (kind === "INK") return n >= 2 && n <= MAX_INK_POINTS ? { points } : null;
-  if (n !== 2) return null;
+  if (kind === "CALLOUT") {
+    // [ponta, canto da caixa, canto oposto da caixa]; 2 pontos = formato antigo (caixa padrão).
+    if (n === 3) {
+      const [, [ax, ay], [bx, by]] = points;
+      return Math.abs(bx - ax) >= 10 && Math.abs(by - ay) >= 6 ? { points } : null;
+    }
+    if (n !== 2) return null;
+  } else if (n !== 2) return null;
   // Forma degenerada (clique sem arrastar) não é marcação.
   const [[x1, y1], [x2, y2]] = points;
   if (Math.abs(x2 - x1) < 1 && Math.abs(y2 - y1) < 1) return null;
@@ -234,4 +272,73 @@ export function cloudPath(x: number, y: number, w: number, h: number, bump = 12)
     }
   }
   return d + " Z";
+}
+
+
+/** Caixa padrão do texto com seta, em pontos do PDF. */
+export const CALLOUT_DEFAULT = { w: 150, h: 40 } as const;
+
+/**
+ * Normaliza o texto com seta para [ponta, canto, canto oposto]. No formato
+ * antigo (2 pontos) a caixa nasce no 2º ponto com o tamanho padrão, crescendo
+ * para o lado oposto ao da ponta.
+ */
+export function calloutPoints(points: Point[]): [Point, Point, Point] {
+  if (points.length >= 3) return [points[0], points[1], points[2]];
+  const [tip, box] = points;
+  const dir = box[0] >= tip[0] ? 1 : -1;
+  const c1: Point = [box[0], box[1] + CALLOUT_DEFAULT.h / 2];
+  const c2: Point = [box[0] + dir * CALLOUT_DEFAULT.w, box[1] - CALLOUT_DEFAULT.h / 2];
+  return [tip, c1, c2];
+}
+
+/** Desloca todos os pontos (mover a marcação), em pontos do PDF. */
+export function translatePoints(points: Point[], dx: number, dy: number): Point[] {
+  return points.map(([x, y]) => [Math.round((x + dx) * 100) / 100, Math.round((y + dy) * 100) / 100]);
+}
+
+/** Ponto do meio da borda do retângulo (tela) mais perto de p: onde a seta encosta na caixa. */
+export function nearestEdgeMid(r: { x: number; y: number; w: number; h: number }, p: Point): Point {
+  const mids: Point[] = [
+    [r.x + r.w / 2, r.y],
+    [r.x + r.w, r.y + r.h / 2],
+    [r.x + r.w / 2, r.y + r.h],
+    [r.x, r.y + r.h / 2],
+  ];
+  let best = mids[0];
+  let d = Infinity;
+  for (const m of mids) {
+    const dm = Math.hypot(m[0] - p[0], m[1] - p[1]);
+    if (dm < d) {
+      d = dm;
+      best = m;
+    }
+  }
+  return best;
+}
+
+export type ResizeHandle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+
+/** Novo retângulo (tela) ao arrastar uma alça; nunca menor que o mínimo. */
+export function resizeRect(
+  r: { x: number; y: number; w: number; h: number },
+  handle: ResizeHandle,
+  dx: number,
+  dy: number,
+  min = { w: 30, h: 16 },
+): { x: number; y: number; w: number; h: number } {
+  let { x, y, w, h } = r;
+  if (handle.includes("e")) w = Math.max(min.w, w + dx);
+  if (handle.includes("s")) h = Math.max(min.h, h + dy);
+  if (handle.includes("w")) {
+    const nw = Math.max(min.w, w - dx);
+    x += w - nw;
+    w = nw;
+  }
+  if (handle.includes("n")) {
+    const nh = Math.max(min.h, h - dy);
+    y += h - nh;
+    h = nh;
+  }
+  return { x, y, w, h };
 }
