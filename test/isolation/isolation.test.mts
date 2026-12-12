@@ -16,6 +16,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
+import { LEGAL_VERSION } from "../../lib/legal.ts";
 import { PrismaPg } from "@prisma/adapter-pg";
 // @ts-ignore — gerado por scripts/test-db-prepare.mjs
 import { PrismaClient } from "../.prisma-client/client/index.js";
@@ -43,6 +44,7 @@ async function seedOrg(tag: "A" | "B", suffix = "") {
       passwordHash: "x",
       role: "ADMIN",
       organizationId: org.id,
+      legalAcceptedVersion: LEGAL_VERSION,
     },
   });
   const specialist = await prisma.user.create({
@@ -52,6 +54,7 @@ async function seedOrg(tag: "A" | "B", suffix = "") {
       passwordHash: "x",
       role: "SPECIALIST",
       organizationId: org.id,
+      legalAcceptedVersion: LEGAL_VERSION,
     },
   });
   const client = await prisma.client.create({ data: { organizationId: org.id, name: `Cliente ${tag}` } });
