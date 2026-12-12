@@ -34,7 +34,6 @@ import {
   isInProduction,
   isRevisionOpen,
   requiresNewRevision,
-  nextRevisionName,
   summarizeCycles,
   SHEET_FORMATS,
   SHEET_FORMAT_A1,
@@ -64,6 +63,7 @@ import type {
   UserOption,
 } from "@/types/models";
 import { canSeeProject } from "@/lib/server/project-access";
+import { applicableIssueTypes, issueTypeLabel, phaseOfName, suggestRevision } from "@/lib/revision-lifecycle";
 
 const REVISION_SELECT = {
   id: true,
@@ -77,6 +77,8 @@ const REVISION_SELECT = {
   analyzedAt: true,
   externalUrl: true,
   notes: true,
+  issueTypeCode: true,
+  issueTypeName: true,
   specialist: { select: { id: true, name: true } },
   analysisCode: { select: { id: true, tag: true, name: true } },
   milestone: { select: { id: true, name: true, parent: { select: { name: true } } } },
@@ -128,7 +130,7 @@ export async function DocumentDetail({
       sheetCount: true,
       notes: true,
       createdAt: true,
-      project: { select: { id: true, name: true, status: true, organizationId: true } },
+      project: { select: { id: true, name: true, status: true, organizationId: true, clientId: true } },
       discipline: { select: { id: true, tag: true, name: true } },
       designFirm: { select: { id: true, name: true } },
       responsible: { select: { id: true, name: true } },
@@ -294,6 +296,21 @@ export async function DocumentDetail({
     current != null &&
     isActionAllowed(current.status, "SUBMITTED") &&
     (canManageProjects(user) || doc.responsibleId === user.id);
+
+  // Tipos de emissão do cliente do projeto que valem para esta revisão
+  // (fase lida do nome, tipo do documento). Lista vazia = escolha não exigida.
+  const issueTypeOptions =
+    canSubmit && current && doc.project.clientId
+      ? applicableIssueTypes(
+          await prisma.issueType.findMany({
+            where: { clientId: doc.project.clientId, isActive: true },
+            orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+            select: { id: true, code: true, description: true, closesDocument: true, phases: true, documentTypes: true, isActive: true },
+          }),
+          phaseOfName(current.name),
+          doc.type,
+        ).map((t) => ({ id: t.id, label: issueTypeLabel(t), closesDocument: t.closesDocument }))
+      : [];
 
   // Projetista: designado pelo gerente ou repassado por quem está com ele.
   // Só enquanto o trabalho está com o emissor (em produção ou devolvido).
@@ -705,6 +722,7 @@ export async function DocumentDetail({
                     .slice(0, 10)}
                   canEditDueAt={canManageProjects(user)}
                   packages={current.milestone ? undefined : packages}
+                  issueTypes={issueTypeOptions}
                 />
               </Card>
             </div>
@@ -727,7 +745,7 @@ export async function DocumentDetail({
                 ) : (
                   <NewRevisionForm
                     documentId={doc.id}
-                    suggestedName={nextRevisionName(current?.name ?? null)}
+                    suggestedName={suggestRevision([...doc.revisions].reverse()).name}
                     packages={packages}
                   />
                 )}

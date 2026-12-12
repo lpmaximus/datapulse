@@ -165,8 +165,8 @@ export function DocumentCreateForm({
           <Field label="Tipo">
             <input name="type" className={inputClass} placeholder="Projeto executivo" />
           </Field>
-          <Field label="Revisão inicial">
-            <input name="revisionName" defaultValue="R00" className={inputClass} />
+          <Field label="Revisão inicial" hint="A na 1ª emissão; para documento já em andamento, a revisão atual (ex.: C ou R01)">
+            <input name="revisionName" defaultValue="A" className={inputClass} />
           </Field>
 
           <Field

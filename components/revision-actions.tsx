@@ -82,9 +82,12 @@ export function SubmitRevisionForm({
   defaultDueAt,
   canEditDueAt,
   packages,
+  issueTypes = [],
 }: {
   revisionId: string;
   specialists: UserOption[];
+  /** Tipos de emissão do cliente que valem para esta revisão. Vazio = não exigido. */
+  issueTypes?: { id: string; label: string; closesDocument: boolean }[];
   /** Presente quando a revisão está em produção: o pacote é escolhido no envio. */
   packages?: PackageOption[];
   /** Vencimento padrão (AAAA-MM-DD): entrada + 5 dias úteis. */
@@ -115,6 +118,22 @@ export function SubmitRevisionForm({
           if (next) setDueAt(next);
         }}
       />
+
+      {issueTypes.length > 0 ? (
+        <Field label="Tipo de emissão" hint="Código do selo do cliente para esta emissão.">
+          <select name="issueTypeId" required defaultValue="" className={inputClass}>
+            <option value="" disabled>
+              Escolha o tipo de emissão
+            </option>
+            {issueTypes.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+                {t.closesDocument ? " (encerra o documento)" : ""}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
 
       {packages ? (
         <Field

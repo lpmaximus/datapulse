@@ -1,0 +1,195 @@
+/**
+ * Ciclo de vida do documento — regras puras (claude/fluxo-documental-regras.md).
+ * Testadas em test/revision-lifecycle.test.mjs.
+ *
+ * Revisões:
+ * - Antes da 1ª aprovação do cliente: alfabéticas. A na 1ª emissão; letra
+ *   seguinte (B, C…) a cada retorno comentado ou reprovado.
+ * - Na 1ª aprovação o selo alfabético é zerado: a emissão seguinte é a R00.
+ * - Depois, numéricas (R01, R02…), inclusive quando uma numérica volta
+ *   comentada de novo (decisão provisória de 12/12: R01 comentada → R02).
+ * - A fase é lida do próprio nome: letras = alfabética; o resto = numérica.
+ *
+ * Tipos de emissão (código + descrição) são do cliente; cada código pode ser
+ * restrito por fase e por tipo de documento. Sem restrição, vale sempre.
+ */
+
+export type RevisionPhase = "ALPHA" | "NUMERIC";
+
+export const PHASE_LABEL: Record<RevisionPhase, string> = {
+  ALPHA: "Alfabética (antes da 1ª aprovação)",
+  NUMERIC: "Numérica (depois da 1ª aprovação)",
+};
+
+/** "A", "B", "AA" = alfabética; "R00", "0", "R01-1" = numérica. */
+export function phaseOfName(name: string | null | undefined): RevisionPhase {
+  return /^[A-Za-z]{1,3}$/.test((name ?? "").trim()) ? "ALPHA" : "NUMERIC";
+}
+
+/** A → B … Z → AA → AB … AZ → BA (como as colunas de planilha). */
+export function nextLetter(previous: string): string {
+  const letters = previous.trim().toUpperCase().split("");
+  let i = letters.length - 1;
+  while (i >= 0) {
+    if (letters[i] !== "Z") {
+      letters[i] = String.fromCharCode(letters[i].charCodeAt(0) + 1);
+      return letters.join("");
+    }
+    letters[i] = "A";
+    i--;
+  }
+  return "A" + letters.join("");
+}
+
+/** R00 → R01, 0 → 1, R9 → R10. Sem numérica anterior: R00. */
+export function nextNumericName(previous: string | null | undefined): string {
+  if (!previous) return "R00";
+  const match = previous.trim().match(/^([A-Za-z_-]*)(\d+)$/);
+  if (match) {
+    const [, prefix, digits] = match;
+    return `${prefix}${String(Number(digits) + 1).padStart(digits.length, "0")}`;
+  }
+  return `${previous}-1`;
+}
+
+export interface RevisionHistoryItem {
+  name: string;
+  status: string;
+}
+
+/** Já houve aprovação do cliente (aprovada, ou aprovada e depois substituída). */
+export function hasClientApproval(history: RevisionHistoryItem[]): boolean {
+  return history.some((r) => r.status === "APPROVED" || r.status === "SUPERSEDED");
+}
+
+/**
+ * Nome sugerido para a próxima revisão, a partir das anteriores em ordem
+ * cronológica (sequence crescente).
+ */
+export function suggestRevision(history: RevisionHistoryItem[]): { name: string; phase: RevisionPhase } {
+  const numeric = history.filter((r) => phaseOfName(r.name) === "NUMERIC");
+  const alpha = history.filter((r) => phaseOfName(r.name) === "ALPHA");
+  if (hasClientApproval(history) || numeric.length > 0) {
+    return { name: nextNumericName(numeric.at(-1)?.name ?? null), phase: "NUMERIC" };
+  }
+  const last = alpha.at(-1);
+  return { name: last ? nextLetter(last.name) : "A", phase: "ALPHA" };
+}
+
+/** Nome da primeira revisão de um documento novo. */
+export const FIRST_REVISION_NAME = "A";
+
+// ---------------------------------------------------------------------------
+// Tipos de emissão
+
+export interface IssueTypeLike {
+  id: string;
+  code: string;
+  description: string;
+  closesDocument: boolean;
+  phases: string[];
+  documentTypes: string[];
+  isActive: boolean;
+}
+
+function norm(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+/** O código vale para esta fase e este tipo de documento? */
+export function issueTypeApplies(
+  t: Pick<IssueTypeLike, "phases" | "documentTypes" | "isActive">,
+  phase: RevisionPhase,
+  documentType: string | null | undefined,
+): boolean {
+  if (!t.isActive) return false;
+  if (t.phases.length > 0 && !t.phases.includes(phase)) return false;
+  if (t.documentTypes.length > 0) {
+    if (!documentType) return false;
+    const dt = norm(documentType);
+    if (!t.documentTypes.some((x) => norm(x) === dt)) return false;
+  }
+  return true;
+}
+
+export function applicableIssueTypes<T extends IssueTypeLike>(
+  types: T[],
+  phase: RevisionPhase,
+  documentType: string | null | undefined,
+): T[] {
+  return types.filter((t) => issueTypeApplies(t, phase, documentType));
+}
+
+/** Rótulo curto: "IFA — Para aprovação". */
+export function issueTypeLabel(t: { code: string; description: string } | null | undefined): string {
+  return t ? `${t.code} — ${t.description}` : "";
+}
+
+/**
+ * Lista inicial oferecida ao cadastrar os tipos de um cliente (o selo da
+ * Anglo American, projeto IDG, é o exemplo real). Cada cliente ajusta.
+ */
+export const DEFAULT_ISSUE_TYPES: { code: string; description: string; closesDocument?: boolean }[] = [
+  { code: "IFA", description: "Para aprovação" },
+  { code: "IFC", description: "Para construção" },
+  { code: "IFD", description: "Para projeto" },
+  { code: "IFH", description: "Para HAZOP" },
+  { code: "IFI", description: "Para informação" },
+  { code: "IFP", description: "Para compra" },
+  { code: "ASB", description: "Conforme construído" },
+  { code: "VOD", description: "Cancelado", closesDocument: true },
+];
+
+export interface IssueTypeInput {
+  code: string;
+  description: string;
+  closesDocument: boolean;
+  phases: RevisionPhase[];
+  documentTypes: string[];
+  sortOrder: number;
+}
+
+/** Valida o formulário do cadastro. Tipos de documento: separados por vírgula ou ponto e vírgula. */
+export function parseIssueTypeInput(raw: {
+  code?: unknown;
+  description?: unknown;
+  closesDocument?: unknown;
+  phases?: unknown[];
+  documentTypes?: unknown;
+  sortOrder?: unknown;
+}): { value: IssueTypeInput } | { error: string } {
+  const code = String(raw.code ?? "").trim().toUpperCase();
+  const description = String(raw.description ?? "").trim();
+  if (!code) return { error: "Informe o código (ex.: IFA)." };
+  if (code.length > 12) return { error: "Código com no máximo 12 caracteres." };
+  if (!/^[A-Z0-9._/-]+$/.test(code)) return { error: "Código só com letras, números e . _ / -" };
+  if (!description) return { error: "Informe a descrição (ex.: Para aprovação)." };
+  if (description.length > 120) return { error: "Descrição com no máximo 120 caracteres." };
+  const phases = [...new Set((raw.phases ?? []).map(String))].filter(
+    (p): p is RevisionPhase => p === "ALPHA" || p === "NUMERIC",
+  );
+  const documentTypes = [
+    ...new Set(
+      String(raw.documentTypes ?? "")
+        .split(/[;,]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, 30);
+  const order = Number(String(raw.sortOrder ?? "0").trim() || "0");
+  return {
+    value: {
+      code,
+      description,
+      closesDocument: raw.closesDocument === true || raw.closesDocument === "on" || raw.closesDocument === "true",
+      // As duas fases marcadas = sem restrição.
+      phases: phases.length === 2 ? [] : phases,
+      documentTypes,
+      sortOrder: Number.isFinite(order) ? Math.trunc(order) : 0,
+    },
+  };
+}

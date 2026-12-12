@@ -192,7 +192,7 @@ function DocumentEntryRow({
           <input
             form={formId}
             name="revisionName"
-            defaultValue="R00"
+            defaultValue="A"
             aria-label="Revisão inicial"
             className={cellInput + " w-20! shrink-0 text-center font-mono text-xs"}
           />

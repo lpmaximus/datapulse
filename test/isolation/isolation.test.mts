@@ -58,6 +58,9 @@ async function seedOrg(tag: "A" | "B", suffix = "") {
     },
   });
   const client = await prisma.client.create({ data: { organizationId: org.id, name: `Cliente ${tag}` } });
+  const issueType = await prisma.issueType.create({
+    data: { organizationId: org.id, clientId: client.id, code: `IF${tag}`, description: `Tipo ${tag}` },
+  });
   const discipline = await prisma.discipline.create({
     data: { organizationId: org.id, tag: `D${tag}`, name: `Disciplina ${tag}` },
   });
@@ -146,7 +149,7 @@ async function seedOrg(tag: "A" | "B", suffix = "") {
     },
   });
   return {
-    org, user, specialist, client, discipline, project, milestone, document, revision,
+    org, user, specialist, client, issueType, discipline, project, milestone, document, revision,
     meeting, request, measurement, measurementItem, file, reviewRevision, issueFile, markup, token,
   };
 }
@@ -324,7 +327,7 @@ const ID_KEYS = (o: Org): Record<string, string> => ({
   organizationId: o.org.id, workspaceId: o.org.id, orgId: o.org.id,
   userId: o.specialist.id, memberId: o.specialist.id, assigneeId: o.specialist.id, responsibleId: o.specialist.id,
   specialistId: o.specialist.id, toUserId: o.specialist.id, managerId: o.user.id,
-  clientId: o.client.id, disciplineId: o.discipline.id,
+  clientId: o.client.id, disciplineId: o.discipline.id, issueTypeId: o.issueType.id,
   projectId: o.project.id,
   milestoneId: o.milestone.id, taskId: o.milestone.id, packageId: o.milestone.id, parentId: o.milestone.id,
   documentId: o.document.id, revisionId: o.revision.id,
