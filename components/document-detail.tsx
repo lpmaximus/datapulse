@@ -23,6 +23,7 @@ import {
   SubmitRevisionForm,
   AnalysisForm,
   NewRevisionForm,
+  DeliverRevisionForm,
   RevisionRescheduleForm,
 } from "@/components/revision-actions";
 import {
@@ -74,6 +75,7 @@ import {
   applicableIssueTypes,
   checklistFor,
   issueTypeLabel,
+  nextRevisionModes,
   phaseOfName,
   readyForClient,
   STAGE_LABEL,
@@ -118,6 +120,8 @@ const REVISION_SELECT = {
   selfReviewedAt: true,
   selfReviewFileId: true,
   verifiedAt: true,
+  directIssue: true,
+  issueType: { select: { closesDocument: true } },
 } as const;
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -323,6 +327,7 @@ export async function DocumentDetail({
     writable &&
     current != null &&
     isActionAllowed(current.status, "SUBMITTED") &&
+    !current.directIssue &&
     readyForClient({
       status: current.status,
       internalReview: current.internalReview ?? false,
@@ -332,8 +337,12 @@ export async function DocumentDetail({
 
   // Tipos de emissão do cliente do projeto que valem para esta revisão
   // (fase lida do nome, tipo do documento). Lista vazia = escolha não exigida.
+  // Emissão final direta pendente de entrega (após a aprovação do cliente).
+  const deliverRev =
+    current && current.directIssue && current.status === "DRAFT" && writable && user.role !== "EXECUTIVE" ? current : null;
+  const canDeliver = deliverRev != null && (canManageProjects(user) || doc.responsibleId === user.id);
   const issueTypeOptions =
-    canSubmit && current && doc.project.clientId
+    (canSubmit || canDeliver) && current && doc.project.clientId
       ? applicableIssueTypes(
           await prisma.issueType.findMany({
             where: { clientId: doc.project.clientId, isActive: true },
@@ -423,6 +432,9 @@ export async function DocumentDetail({
         markups: summarizeMarkups((r.markups ?? []) as { status: MarkupStatus; color: MarkupColor; origin: MarkupOrigin }[]),
       },
     ]),
+  );
+  const originalFiles: Record<string, FileState> = Object.fromEntries(
+    doc.revisions.map((r) => [r.id, fileState(r, "ORIGINAL", 0)]),
   );
   const currentIssue = current ? issueFiles[current.id]?.file ?? null : null;
   // Comentado na tabela de passagens: anexar depois do parecer (esqueceu),
@@ -585,7 +597,12 @@ export async function DocumentDetail({
               Revisões
             </SectionTitle>
             <Card>
-              <RevisionList revisions={doc.revisions} projectId={doc.project.id} issueFiles={issueFiles} />
+              <RevisionList
+                revisions={doc.revisions}
+                projectId={doc.project.id}
+                issueFiles={issueFiles}
+                originalFiles={originalFiles}
+              />
             </Card>
           </div>
 
@@ -693,6 +710,47 @@ export async function DocumentDetail({
                     {cycleRev.verifiedAt ? ` em ${formatDate(cycleRev.verifiedAt)}` : ""}. Pronta para enviar ao cliente (abaixo).
                   </p>
                 ) : null}
+              </Card>
+            </div>
+          ) : null}
+
+          {deliverRev ? (
+            <div>
+              <SectionTitle hint={`revisão ${deliverRev.name} · sem verificação e sem trava`}>
+                Emissão final ao cliente
+              </SectionTitle>
+              <Card className="space-y-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-ink-soft">PDF da emissão</p>
+                  <RevisionFileControl
+                    projectId={doc.project.id}
+                    revisionId={deliverRev.id}
+                    role="ISSUE"
+                    file={issueFiles[deliverRev.id]?.file ?? null}
+                    canAttach={canDeliver && (issueFiles[deliverRev.id]?.canAttach ?? false)}
+                    canRemove={canDeliver && (issueFiles[deliverRev.id]?.canRemove ?? false)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-ink-soft">Arquivo original (DWG ou outro)</p>
+                  <RevisionFileControl
+                    projectId={doc.project.id}
+                    revisionId={deliverRev.id}
+                    role="ORIGINAL"
+                    file={originalFiles[deliverRev.id]?.file ?? null}
+                    canAttach={canDeliver && (originalFiles[deliverRev.id]?.canAttach ?? false)}
+                    canRemove={canDeliver && (originalFiles[deliverRev.id]?.canRemove ?? false)}
+                  />
+                </div>
+                {canDeliver ? (
+                  <DeliverRevisionForm
+                    revisionId={deliverRev.id}
+                    issueTypes={issueTypeOptions}
+                    ready={issueFiles[deliverRev.id]?.file != null && originalFiles[deliverRev.id]?.file != null}
+                  />
+                ) : (
+                  <p className="text-sm text-ink-soft">Aguardando o projetista entregar a emissão final.</p>
+                )}
               </Card>
             </div>
           ) : null}
@@ -920,6 +978,15 @@ export async function DocumentDetail({
                     documentId={doc.id}
                     suggestedName={suggestRevision([...doc.revisions].reverse()).name}
                     packages={packages}
+                    modes={nextRevisionModes(
+                      current
+                        ? {
+                            status: current.status,
+                            directIssue: current.directIssue ?? false,
+                            closesDocument: current.issueType?.closesDocument ?? false,
+                          }
+                        : null,
+                    )}
                   />
                 )}
               </Card>

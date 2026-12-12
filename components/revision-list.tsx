@@ -22,11 +22,14 @@ export function RevisionList({
   revisions,
   projectId,
   issueFiles,
+  originalFiles,
 }: {
   revisions: RevisionRow[];
   projectId?: string;
   /** PDF da emissão por revisão (id → estado). Sem isto, a lista não mostra anexos. */
   issueFiles?: Record<string, FileState>;
+  /** Arquivo original (DWG ou outro) da emissão final, quando houver. */
+  originalFiles?: Record<string, FileState>;
 }) {
   const now = new Date();
 
@@ -52,6 +55,11 @@ export function RevisionList({
                 </span>
               ) : null}
               <DocumentStatusChip status={r.status} inProduction={isInProduction(r)} />
+              {r.directIssue ? (
+                <span className="rounded bg-green-50 px-1.5 py-0.5 text-[11px] font-medium text-green-700">
+                  {r.status === "APPROVED" || r.status === "SUPERSEDED" ? "Emissão final entregue" : "Emissão final (direta)"}
+                </span>
+              ) : null}
               {r.status === "DRAFT" && r.internalStage ? (
                 <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
                   {STAGE_LABEL[r.internalStage as InternalStage].split(" — ")[0]}
@@ -109,7 +117,18 @@ export function RevisionList({
                 canAttach={issueFiles[r.id].canAttach}
                 canRemove={issueFiles[r.id].canRemove}
                 emptyLabel="sem PDF anexado"
+                newVersion={r.status === "DRAFT" && r.internalStage === "SELF_REVIEW"}
               />
+              {originalFiles?.[r.id]?.file ? (
+                <RevisionFileControl
+                  projectId={projectId}
+                  revisionId={r.id}
+                  role="ORIGINAL"
+                  file={originalFiles[r.id].file}
+                  canAttach={false}
+                  canRemove={false}
+                />
+              ) : null}
               {(issueFiles[r.id].version ?? 1) > 1 ? (
                 <span className="text-[11px] text-ink-faint">versão {issueFiles[r.id].version} do PDF (as anteriores ficam guardadas)</span>
               ) : null}

@@ -36,7 +36,9 @@ export type DocumentAction =
   | "SELF_REVIEW_STARTED"
   | "SENT_TO_VERIFICATION"
   | "VERIFICATION_APPROVED"
-  | "VERIFICATION_REJECTED";
+  | "VERIFICATION_REJECTED"
+  | "DELIVERED"
+  | "REOPENED";
 
 export type AnalysisEffect =
   | "APPROVES"
@@ -70,6 +72,8 @@ export const ACTION_LABEL: Record<DocumentAction, string> = {
   SENT_TO_VERIFICATION: "Enviado para verificação interna",
   VERIFICATION_APPROVED: "Parecer do revisor: aprovado",
   VERIFICATION_REJECTED: "Parecer do revisor: reprovado",
+  DELIVERED: "Emissão final entregue ao cliente",
+  REOPENED: "Reaberta (nova revisão)",
 };
 
 export const STATUS_LABEL: Record<DocumentStatus, string> = {
@@ -113,6 +117,19 @@ export const EFFECT_LABEL: Record<AnalysisEffect, string> = {
   CANCELS: "Cancela o documento",
 };
 
+/**
+ * Parecer do cliente em três saídas (fluxo de 12/12): aprova, comenta ou
+ * cancela. Reprovado e aprovado com comentários exigem nova revisão — valem
+ * como "Comenta" (decisão provisória).
+ */
+export const CLIENT_OPINION_GROUP: Record<AnalysisEffect, "Aprova" | "Comenta" | "Cancela"> = {
+  APPROVES: "Aprova",
+  APPROVES_WITH_COMMENTS: "Comenta",
+  COMMENTS: "Comenta",
+  REJECTS: "Comenta",
+  CANCELS: "Cancela",
+};
+
 /** Tradução do efeito configurado para a ação registrada no histórico. */
 const EFFECT_TO_ACTION: Record<AnalysisEffect, DocumentAction> = {
   APPROVES: "APPROVED",
@@ -150,6 +167,9 @@ const ACTION_TO_STATUS: Record<DocumentAction, DocumentStatus> = {
   SENT_TO_VERIFICATION: "DRAFT",
   VERIFICATION_APPROVED: "DRAFT",
   VERIFICATION_REJECTED: "DRAFT",
+  // Emissão final direta (após a aprovação do cliente): entregue = final.
+  DELIVERED: "APPROVED",
+  REOPENED: "DRAFT",
 };
 
 export function statusAfter(action: DocumentAction): DocumentStatus {
@@ -713,7 +733,7 @@ export function submissionFloor(
 
 /** Evento que marca o cadastro da revisão no sistema, não um passo do trâmite. */
 export function isRegistrationEvent(action: DocumentAction): boolean {
-  return action === "CREATED" || action === "REVISED";
+  return action === "CREATED" || action === "REVISED" || action === "REOPENED";
 }
 
 /** Parecer do analista: o evento que marca o retorno da revisão ao emissor. */

@@ -181,3 +181,26 @@ test("checklist da autorrevisão: um item por linha, tipo do documento ou padrã
   assert.equal(checklistComplete(["a", "b"], ["0"]), false);
   assert.equal(checklistComplete([], []), true);
 });
+
+import { nextRevisionModes, modeNeedsReason, deliverError } from "../lib/revision-lifecycle.ts";
+
+test("depois da aprovação: emissão direta (R00); entregue → reabertura; cancelado/VOD → reativação", () => {
+  assert.deepEqual(nextRevisionModes(null), ["NORMAL"]);
+  assert.deepEqual(nextRevisionModes({ status: "COMMENTED" }), ["NORMAL"]);
+  assert.deepEqual(nextRevisionModes({ status: "APPROVED" }), ["DIRECT", "REOPEN"]);
+  assert.deepEqual(nextRevisionModes({ status: "APPROVED", directIssue: true }), ["REOPEN"]);
+  assert.deepEqual(nextRevisionModes({ status: "CANCELLED" }), ["REACTIVATE"]);
+  assert.deepEqual(nextRevisionModes({ status: "APPROVED", directIssue: true, closesDocument: true }), ["REACTIVATE"]);
+  assert.equal(modeNeedsReason("REOPEN"), true);
+  assert.equal(modeNeedsReason("DIRECT"), false);
+});
+
+test("entrega da emissão final: projetista/gerente, com PDF e original", () => {
+  const r = { status: "DRAFT", directIssue: true };
+  const a = { userId: "p1", isManager: false, isResponsible: true };
+  assert.equal(deliverError(r, a, { hasPdf: true, hasOriginal: true }), null);
+  assert.match(deliverError(r, a, { hasPdf: false, hasOriginal: true }), /PDF/);
+  assert.match(deliverError(r, a, { hasPdf: true, hasOriginal: false }), /original/);
+  assert.match(deliverError({ ...r, directIssue: false }, a, { hasPdf: true, hasOriginal: true }), /não é uma emissão final/);
+  assert.match(deliverError(r, { userId: "x", isManager: false, isResponsible: false }, { hasPdf: true, hasOriginal: true }), /Só o projetista/);
+});

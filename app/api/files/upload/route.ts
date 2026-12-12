@@ -5,7 +5,7 @@ import { canManageProjects } from "@/lib/authz";
 import { projectIsWritable, READONLY_MESSAGE } from "@/lib/server/project-guard";
 import { remainingFor } from "@/lib/server/files";
 import { ALLOWED_CONTENT_TYPES, MAX_FILE_BYTES, isBlobPathnameFor, quotaMessage } from "@/lib/files";
-import { REVISION_FILE_CONTENT_TYPE } from "@/lib/revision-files";
+import { contentTypeFor } from "@/lib/revision-files";
 import { parseRole, revisionFileGate } from "@/lib/server/revision-files";
 
 /**
@@ -43,7 +43,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           const gate = await revisionFileGate(user, String(payload.revisionId), role, "attach");
           if (!gate.decision.ok) throw new Error(gate.decision.error);
           projectId = gate.revision!.document.projectId;
-          allowed = [REVISION_FILE_CONTENT_TYPE];
+          allowed = [contentTypeFor(role)];
         } else {
           if (!canManageProjects(user)) throw new Error("Sem permissão para enviar arquivos.");
           if (!projectId || !isBlobPathnameFor(projectId, pathname)) throw new Error("Destino do arquivo inválido.");

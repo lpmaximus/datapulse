@@ -34,10 +34,14 @@ import { canSeeProject } from "@/lib/server/project-access";
 import { reviewDueDate } from "@/lib/business-days";
 import {
   applicableIssueTypes,
+  deliverError,
   FIRST_REVISION_NAME,
+  modeNeedsReason,
+  nextRevisionModes,
   phaseOfName,
   readyForClient,
   suggestRevision,
+  type NewRevisionMode,
 } from "@/lib/revision-lifecycle";
 import { blockersForRelease } from "@/lib/markups";
 
@@ -284,6 +288,7 @@ export async function submitRevision(
       name: true,
       internalReview: true,
       internalStage: true,
+      directIssue: true,
       document: {
         select: {
           id: true,
@@ -311,6 +316,9 @@ export async function submitRevision(
   const fromStatus = revision.status as DocumentStatus;
   if (!isActionAllowed(fromStatus, "SUBMITTED")) {
     return { error: "Esta revisão não pode ser emitida para análise agora." };
+  }
+  if (revision.directIssue) {
+    return { error: "Emissão final direta: use \"Entregar ao cliente\" (sem análise)." };
   }
   // Ciclo interno: só vai ao cliente a revisão verificada (parecer do revisor
   // aprovado), sem pendência interna aberta.
@@ -583,6 +591,9 @@ export async function recordAnalysis(
       error: `O parecer "${code.tag}" não se aplica a uma revisão em "${fromStatus}". Recarregue a tela.`,
     };
   }
+  if (action === "CANCELLED" && !str(formData, "comment")) {
+    return { error: "Informe o motivo do cancelamento." };
+  }
 
   // Data do retorno informada no formulário (padrão: agora). Não pode ser
   // anterior ao envio para análise nem futura.
@@ -664,7 +675,15 @@ export async function createRevision(
       revisions: {
         orderBy: { sequence: "desc" },
         take: 1,
-        select: { id: true, name: true, sequence: true, status: true, milestoneId: true },
+        select: {
+          id: true,
+          name: true,
+          sequence: true,
+          status: true,
+          milestoneId: true,
+          directIssue: true,
+          issueType: { select: { closesDocument: true } },
+        },
       },
     },
   });
@@ -699,6 +718,19 @@ export async function createRevision(
     );
     if (packageError) return { error: packageError };
   }
+
+  // Como nasce: depois da aprovação, emissão final direta (ou reabertura);
+  // depois de cancelado, reativação. Reabrir e reativar pedem o motivo.
+  const modes = nextRevisionModes(
+    last ? { status: last.status, directIssue: last.directIssue, closesDocument: last.issueType?.closesDocument ?? false } : null,
+  );
+  const askedMode = str(formData, "mode") as NewRevisionMode;
+  const mode: NewRevisionMode = modes.includes(askedMode) ? askedMode : modes[0];
+  const reason = str(formData, "reason");
+  if (modeNeedsReason(mode) && !reason) {
+    return { error: mode === "REOPEN" ? "Informe o motivo da reabertura." : "Informe o motivo da reativação." };
+  }
+  const direct = mode === "DIRECT";
 
   const history = await prisma.documentRevision.findMany({
     where: { documentId },
@@ -754,7 +786,9 @@ export async function createRevision(
         documentId,
         name,
         milestoneId: packageId,
-        internalReview: document.project.internalReview && !packageId,
+        // Emissão final direta: sem ciclo interno e sem trava (fluxo de 12/12).
+        directIssue: direct,
+        internalReview: !direct && document.project.internalReview && !packageId,
         sequence: (last?.sequence ?? -1) + 1,
         status: "DRAFT",
         round: 0,
@@ -764,13 +798,20 @@ export async function createRevision(
         notes: str(formData, "notes") || null,
         transitions: {
           create: {
-            action: "REVISED",
+            action: mode === "REOPEN" || mode === "REACTIVATE" ? "REOPENED" : "REVISED",
             fromStatus: null,
             toStatus: "DRAFT",
             round: 0,
             actorId: user.id,
             actorName: user.name,
-            comment: str(formData, "notes") || null,
+            comment:
+              [
+                mode === "REOPEN" ? `Reaberta pelo cliente: ${reason}` : mode === "REACTIVATE" ? `Reativação: ${reason}` : null,
+                direct ? "Emissão final direta ao cliente (após a aprovação)." : null,
+                str(formData, "notes") || null,
+              ]
+                .filter(Boolean)
+                .join(" ") || null,
             dueAt: productionDueAt,
           },
         },
@@ -1302,4 +1343,113 @@ export async function updateRevisionDates(formData: FormData): Promise<void> {
   revalidatePath("/documents");
   revalidatePath("/measurements");
   revalidatePath("/measurements/documents");
+}
+
+
+/**
+ * Entrega a emissão final direta ao cliente (R00 ou numérica depois da
+ * aprovação): sem análise, sem ciclo interno e sem trava; exige o PDF e o
+ * arquivo original e o tipo de emissão do cliente. Nada por e-mail: o cliente
+ * recebe no sistema. A revisão fica como aprovada (versão final).
+ */
+export async function deliverRevision(_prev: TransitionState, formData: FormData): Promise<TransitionState> {
+  const user = await requireWriter();
+  const revisionId = str(formData, "revisionId");
+  const revision = revisionId
+    ? await prisma.documentRevision.findFirst({
+        where: { id: revisionId, document: { project: { organizationId: user.organizationId } } },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          round: true,
+          directIssue: true,
+          fileVersion: true,
+          milestoneId: true,
+          updatedAt: true,
+          productionProgress: true,
+          document: {
+            select: {
+              id: true,
+              type: true,
+              responsibleId: true,
+              projectId: true,
+              project: { select: { status: true, clientId: true } },
+            },
+          },
+        },
+      })
+    : null;
+  if (!revision || !(await canSeeProject(user, revision.document.projectId))) return { error: "Revisão não encontrada." };
+  if (!isProjectWritable(revision.document.project.status)) return { error: READONLY_MESSAGE };
+
+  const files = await prisma.projectFile.findMany({
+    where: { revisionId: revision.id, revisionRole: { in: ["ISSUE", "ORIGINAL"] } },
+    select: { revisionRole: true, revisionRound: true },
+  });
+  const err = deliverError(
+    { status: revision.status, directIssue: revision.directIssue },
+    {
+      userId: user.id,
+      isManager: canManageProjects(user),
+      isResponsible: revision.document.responsibleId === user.id,
+      isExecutive: user.role === "EXECUTIVE",
+    },
+    {
+      hasPdf: files.some((f) => f.revisionRole === "ISSUE" && f.revisionRound === revision.fileVersion),
+      hasOriginal: files.some((f) => f.revisionRole === "ORIGINAL"),
+    },
+  );
+  if (err) return { error: err };
+
+  const issueType = await resolveIssueType(
+    revision.document.project.clientId,
+    revision.name,
+    revision.document.type,
+    str(formData, "issueTypeId"),
+  );
+  if ("error" in issueType) return { error: issueType.error };
+
+  const when = resolveActionDate(str(formData, "occurredAt"), new Date(), null, "o cadastro");
+  if ("error" in when) return { error: when.error };
+  const at = when.at;
+
+  await prisma.$transaction([
+    prisma.documentTransition.create({
+      data: {
+        revisionId: revision.id,
+        action: "DELIVERED",
+        fromStatus: "DRAFT",
+        toStatus: "APPROVED",
+        round: revision.round,
+        actorId: user.id,
+        actorName: user.name,
+        comment: str(formData, "comment") || null,
+        daysInPreviousStage: daysBetween(at, revision.updatedAt),
+        createdAt: at,
+      },
+    }),
+    prisma.documentRevision.update({
+      where: { id: revision.id },
+      data: {
+        status: "APPROVED",
+        issuedAt: at,
+        analyzedAt: at,
+        inReviewSince: null,
+        productionProgress: 100,
+        progressUpdatedAt: at,
+        ...(issueType.value
+          ? { issueTypeId: issueType.value.id, issueTypeCode: issueType.value.code, issueTypeName: issueType.value.description }
+          : {}),
+      },
+    }),
+  ]);
+
+  await recomputePackages([revision.milestoneId]);
+  await recalculateProjectDRI(revision.document.projectId);
+  revalidatePath(`/documents/${revision.document.id}`);
+  revalidatePath(`/projects/${revision.document.projectId}/documents`);
+  revalidatePath("/documents");
+  revalidatePackages(revision.document.projectId);
+  return { ok: true };
 }

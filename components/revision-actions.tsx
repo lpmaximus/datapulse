@@ -6,12 +6,14 @@ import {
   submitRevision,
   recordAnalysis,
   createRevision,
+  deliverRevision,
   rescheduleRevision,
   type RescheduleRevisionState,
   type TransitionState,
 } from "@/app/actions/documents";
 import { Button, Field, inputClass } from "@/components/ui";
-import { EFFECT_LABEL, localDay, type AnalysisCodeLike } from "@/lib/documents";
+import { CLIENT_OPINION_GROUP, localDay, type AnalysisCodeLike } from "@/lib/documents";
+import { MODE_LABEL, modeNeedsReason, type NewRevisionMode } from "@/lib/revision-lifecycle";
 import { reviewDueDate } from "@/lib/business-days";
 
 /** Campo de data da ação: padrão hoje, sem datas futuras. */
@@ -212,13 +214,20 @@ export function AnalysisForm({
     <form action={formAction} className="space-y-4">
       <input type="hidden" name="revisionId" value={revisionId} />
 
-      <Field label="Parecer">
+      <Field label="Parecer do cliente" hint="Aprova, comenta (nova revisão) ou cancela (com motivo).">
         <select name="analysisCodeId" required className={inputClass}>
-          {codes.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.tag} — {c.name} ({EFFECT_LABEL[c.effect]})
-            </option>
-          ))}
+          {(["Aprova", "Comenta", "Cancela"] as const).map((group) => {
+            const inGroup = codes.filter((c) => CLIENT_OPINION_GROUP[c.effect] === group);
+            return inGroup.length ? (
+              <optgroup key={group} label={group}>
+                {inGroup.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.tag} — {c.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null;
+          })}
         </select>
       </Field>
 
@@ -227,7 +236,7 @@ export function AnalysisForm({
         hint="Data em que o parecer foi dado (aprovação, comentário, reprovação)."
       />
 
-      <Field label="Justificativa" hint="O que sustenta esta decisão?">
+      <Field label="Justificativa" hint="O que sustenta esta decisão? Obrigatória para cancelar.">
         <textarea name="comment" rows={3} className={inputClass} />
       </Field>
 
@@ -242,19 +251,48 @@ export function NewRevisionForm({
   documentId,
   suggestedName,
   packages,
+  modes = ["NORMAL"],
 }: {
   documentId: string;
   suggestedName: string;
   packages: PackageOption[];
+  /** Como a revisão pode nascer, pelo desfecho da anterior (o primeiro é o padrão). */
+  modes?: NewRevisionMode[];
 }) {
   const [state, formAction] = useActionState<TransitionState, FormData>(
     createRevision,
     {},
   );
+  const [mode, setMode] = useState<NewRevisionMode>(modes[0]);
 
   return (
     <form action={formAction} className="space-y-4">
       <input type="hidden" name="documentId" value={documentId} />
+      {modes.length > 1 ? (
+        <fieldset className="space-y-1.5">
+          <legend className="mb-1 text-xs font-medium text-ink-soft">Tipo</legend>
+          {modes.map((m) => (
+            <label key={m} className="flex items-start gap-2 text-sm text-ink-body">
+              <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} className="mt-0.5" />
+              {MODE_LABEL[m]}
+            </label>
+          ))}
+        </fieldset>
+      ) : (
+        <input type="hidden" name="mode" value={mode} />
+      )}
+      {mode !== "NORMAL" && modes.length === 1 ? <p className="text-sm font-medium text-ink">{MODE_LABEL[mode]}</p> : null}
+      {mode === "DIRECT" ? (
+        <p className="text-xs text-ink-soft">
+          Depois da aprovação do cliente, a emissão vai direto: sem verificação e sem trava. Anexe o PDF e o arquivo original e
+          entregue ao cliente pelo sistema.
+        </p>
+      ) : null}
+      {modeNeedsReason(mode) ? (
+        <Field label={mode === "REOPEN" ? "Motivo da reabertura" : "Motivo da reativação"}>
+          <textarea name="reason" rows={2} required className={inputClass} />
+        </Field>
+      ) : null}
 
       <Field label="Identificador da revisão">
         <input
@@ -289,7 +327,7 @@ export function NewRevisionForm({
       </Field>
 
       <Feedback state={state} okText="Nova revisão criada." />
-      <Submit label="Emitir nova revisão" pendingLabel="Criando…" />
+      <Submit label={mode === "DIRECT" ? "Criar emissão final" : "Emitir nova revisão"} pendingLabel="Criando…" />
     </form>
   );
 }
@@ -346,6 +384,48 @@ export function RevisionRescheduleForm({
         </button>
         {state.error ? <p className="text-sm text-red-600">{state.error}</p> : null}
       </div>
+    </form>
+  );
+}
+
+
+/** Entrega da emissão final direta ao cliente (após a aprovação). */
+export function DeliverRevisionForm({
+  revisionId,
+  issueTypes = [],
+  ready,
+}: {
+  revisionId: string;
+  issueTypes?: { id: string; label: string; closesDocument: boolean }[];
+  /** PDF e original anexados. */
+  ready: boolean;
+}) {
+  const [state, formAction] = useActionState<TransitionState, FormData>(deliverRevision, {});
+  return (
+    <form action={formAction} className="space-y-4">
+      <input type="hidden" name="revisionId" value={revisionId} />
+      {issueTypes.length > 0 ? (
+        <Field label="Tipo de emissão" hint="Código do selo do cliente (ex.: IFC — Para construção).">
+          <select name="issueTypeId" required defaultValue="" className={inputClass}>
+            <option value="" disabled>
+              Escolha o tipo de emissão
+            </option>
+            {issueTypes.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+                {t.closesDocument ? " (encerra o documento)" : ""}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      <ActionDateField label="Entregue em" hint="Data da entrega ao cliente." />
+      <Field label="Observação (opcional)">
+        <textarea name="comment" rows={2} className={inputClass} />
+      </Field>
+      {!ready ? <p className="text-[13px] text-ink-soft">Anexe o PDF (lista de revisões) e o arquivo original para entregar.</p> : null}
+      <Feedback state={state} okText="Emissão final entregue ao cliente." />
+      <Submit label="Entregar ao cliente" pendingLabel="Entregando…" />
     </form>
   );
 }

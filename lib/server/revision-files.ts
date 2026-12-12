@@ -13,7 +13,7 @@ import {
 } from "@/lib/revision-files";
 
 export function parseRole(value: unknown): RevisionFileRole | null {
-  return value === "ISSUE" || value === "COMMENTED" ? value : null;
+  return value === "ISSUE" || value === "COMMENTED" || value === "ORIGINAL" ? value : null;
 }
 
 /**
