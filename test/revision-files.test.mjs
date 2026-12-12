@@ -73,3 +73,9 @@ test("ciclo interno: PDF em versões na autorrevisão, travado na verificação 
   assert.equal(revisionFileTitle({ number: "D-1", name: "x" }, "A", "ISSUE", 1), "D-1 A — versão 2");
   assert.equal(revisionFileTitle({ number: "D-1", name: "x" }, "A", "ISSUE", 0), "D-1 A");
 });
+
+test("teto por arquivo na fase beta: 10 MB", async () => {
+  const { MAX_FILE_BYTES, formatBytes } = await import("../lib/files.ts");
+  assert.equal(MAX_FILE_BYTES, 10 * 1024 * 1024);
+  assert.match(formatBytes(MAX_FILE_BYTES), /10/);
+});

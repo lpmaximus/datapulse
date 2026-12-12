@@ -3,8 +3,13 @@
  * Sem imports de servidor: o formulário de envio também usa isto.
  */
 
-/** Teto por arquivo. */
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+/**
+ * Teto por arquivo: 10 MB na fase beta (decisão de 12/12/2026), para conter o
+ * armazenamento no plano atual. Vale para todo envio — arquivos do projeto,
+ * PDF da revisão, PDF comentado e arquivo original — no navegador, no token
+ * de upload e no registro pelo servidor.
+ */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 /**
  * Teto do store inteiro (compartilhado entre organizações). A cota gratuita do
