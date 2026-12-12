@@ -2,6 +2,8 @@ import clsx from "clsx";
 import { ResizableTable, Th, Td } from "@/components/table-ui";
 import { daysBetween, type DocumentAction, type DocumentStatus, type Passage } from "@/lib/documents";
 import { formatDate } from "@/lib/format";
+import { RevisionFileControl } from "@/components/revision-file-control";
+import type { FileState } from "@/components/revision-list";
 
 const OUTCOME_LABEL: Partial<Record<DocumentAction, string>> = {
   COMMENTED: "Comentado",
@@ -61,10 +63,15 @@ export function DocumentPassages({
   passages,
   currentStatus,
   now,
+  projectId,
+  commentedFiles,
 }: {
   passages: Passage[];
   currentStatus: DocumentStatus | null;
   now: Date;
+  projectId?: string;
+  /** PDF comentado por passagem ("revisionId:round" → estado). */
+  commentedFiles?: Record<string, FileState>;
 }) {
   const line = situation(passages, currentStatus, now);
 
@@ -88,6 +95,7 @@ export function DocumentPassages({
               <Th>Retorno em</Th>
               <Th>Resultado</Th>
               <Th align="right">Dias</Th>
+              {commentedFiles ? <Th>PDF comentado</Th> : null}
               <Th className="min-w-[200px]">Observações</Th>
             </tr>
           </thead>
@@ -134,6 +142,23 @@ export function DocumentPassages({
                     )}
                   </Td>
                   <Td align="right">{p.days}</Td>
+                  {commentedFiles ? (
+                    <Td>
+                      {projectId && commentedFiles[`${p.revisionId}:${p.round}`] ? (
+                        <RevisionFileControl
+                          projectId={projectId}
+                          revisionId={p.revisionId}
+                          role="COMMENTED"
+                          file={commentedFiles[`${p.revisionId}:${p.round}`].file}
+                          canAttach={commentedFiles[`${p.revisionId}:${p.round}`].canAttach}
+                          canRemove={commentedFiles[`${p.revisionId}:${p.round}`].canRemove}
+                          emptyLabel="—"
+                        />
+                      ) : (
+                        <span className="text-xs text-ink-faint">—</span>
+                      )}
+                    </Td>
+                  ) : null}
                   <td className="max-w-[320px] px-3 py-2 text-xs text-ink-soft" title={note || undefined}>
                     <span className="line-clamp-2">{note || "—"}</span>
                   </td>

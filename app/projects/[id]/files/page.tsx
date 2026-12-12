@@ -43,6 +43,8 @@ export default async function ProjectFilesPage({
       where: {
         projectId: id,
         organizationId: user.organizationId,
+        // PDFs de revisão ficam no documento, não na lista de arquivos avulsos.
+        revisionId: null,
         ...(like
           ? {
               OR: [

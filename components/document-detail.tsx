@@ -46,6 +46,9 @@ import {
 import { formatDate } from "@/lib/format";
 import { reviewDueDate } from "@/lib/business-days";
 import { currentAnalystId } from "@/lib/delegation";
+import { canAttachRevisionFile, canRemoveRevisionFile, type RevisionFileRole } from "@/lib/revision-files";
+import { RevisionFileControl } from "@/components/revision-file-control";
+import type { FileState } from "@/components/revision-list";
 import {
   RequestDelegationForm,
   RespondDelegationForm,
@@ -79,6 +82,10 @@ const REVISION_SELECT = {
   _count: { select: { transitions: true } },
   productionProgress: true,
   progressUpdatedAt: true,
+  files: {
+    where: { revisionRole: { not: null } },
+    select: { id: true, fileName: true, sizeBytes: true, revisionRole: true, revisionRound: true },
+  },
 } as const;
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -331,6 +338,41 @@ export async function DocumentDetail({
     pendingDelegation == null &&
     analystId === user.id &&
     user.role !== "EXECUTIVE";
+  // PDFs das revisões: o que existe e o que este usuário pode fazer com eles.
+  const fileState = (
+    r: (typeof doc.revisions)[number],
+    role: RevisionFileRole,
+    round: number,
+    actionsAllowed = true,
+  ): FileState => {
+    const f = r.files?.find((x) => x.revisionRole === role && x.revisionRound === round) ?? null;
+    const ctx = {
+      role,
+      status: r.status,
+      isManager: canManageProjects(user),
+      isResponsible: doc.responsibleId === user.id,
+      isAnalyst:
+        currentAnalystId({ specialistId: r.specialist?.id ?? null, responsibleId: doc.responsibleId }) === user.id,
+    };
+    const may = actionsAllowed && writable && user.role !== "EXECUTIVE";
+    return {
+      file: f ? { id: f.id, fileName: f.fileName, sizeBytes: f.sizeBytes } : null,
+      canAttach: may && canAttachRevisionFile({ ...ctx, hasExisting: f != null }).ok,
+      canRemove: may && f != null && canRemoveRevisionFile(ctx).ok,
+    };
+  };
+  const issueFiles: Record<string, FileState> = Object.fromEntries(
+    doc.revisions.map((r) => [r.id, fileState(r, "ISSUE", 0)]),
+  );
+  // Comentado na tabela de passagens: anexar depois do parecer (esqueceu),
+  // só na última passagem da revisão; durante a análise fica no "Registrar parecer".
+  const commentedFiles: Record<string, FileState> = {};
+  for (const p of passages) {
+    const r = doc.revisions.find((x) => x.id === p.revisionId);
+    if (r) commentedFiles[`${p.revisionId}:${p.round}`] = fileState(r, "COMMENTED", p.round, p.outcome != null && p.round === r.round);
+  }
+  const currentCommented = current && current.status === "IN_REVIEW" ? fileState(current, "COMMENTED", Math.max(1, current.round)) : null;
+
   const delegationCandidates = specialists.filter(
     (u) => u.id !== user.id && u.id !== (current?.specialist?.id ?? null),
   );
@@ -429,6 +471,8 @@ export async function DocumentDetail({
         <Card>
           <DocumentPassages
             passages={passages}
+            projectId={doc.project.id}
+            commentedFiles={commentedFiles}
             currentStatus={(current?.status as DocumentStatus | undefined) ?? null}
             now={now}
           />
@@ -442,7 +486,7 @@ export async function DocumentDetail({
               Revisões
             </SectionTitle>
             <Card>
-              <RevisionList revisions={doc.revisions} />
+              <RevisionList revisions={doc.revisions} projectId={doc.project.id} issueFiles={issueFiles} />
             </Card>
           </div>
 
@@ -462,7 +506,20 @@ export async function DocumentDetail({
               <SectionTitle hint={`revisão ${current.name}`}>
                 Registrar parecer
               </SectionTitle>
-              <Card>
+              <Card className="space-y-4">
+                {currentCommented ? (
+                  <div className="rounded-md border border-line bg-canvas px-3 py-2">
+                    <p className="mb-1 text-xs font-medium text-ink-soft">PDF comentado (opcional)</p>
+                    <RevisionFileControl
+                      projectId={doc.project.id}
+                      revisionId={current.id}
+                      role="COMMENTED"
+                      file={currentCommented.file}
+                      canAttach={currentCommented.canAttach}
+                      canRemove={currentCommented.canRemove}
+                    />
+                  </div>
+                ) : null}
                 <AnalysisForm
                   revisionId={current.id}
                   codes={applicableCodes(current.status, codes)}

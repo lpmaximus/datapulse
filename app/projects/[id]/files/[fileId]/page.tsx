@@ -34,8 +34,10 @@ export default async function ProjectFileViewPage({
       fileName: true,
       contentType: true,
       sizeBytes: true,
+      sha256: true,
       createdAt: true,
       project: { select: { id: true, name: true } },
+      revision: { select: { name: true, document: { select: { id: true, number: true, name: true } } } },
     },
   });
   if (!file) notFound();
@@ -46,16 +48,27 @@ export default async function ProjectFileViewPage({
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="min-w-0">
-          <Link
-            href={`/projects/${file.project.id}/files`}
-            className="inline-flex items-center gap-1 text-xs text-ink-soft hover:text-ink"
-          >
-            <ChevronLeft size={14} /> Arquivos de {file.project.name}
-          </Link>
+          {file.revision ? (
+            <Link
+              href={`/documents/${file.revision.document.id}`}
+              className="inline-flex items-center gap-1 text-xs text-ink-soft hover:text-ink"
+            >
+              <ChevronLeft size={14} /> {file.revision.document.number ?? file.revision.document.name} · revisão{" "}
+              {file.revision.name}
+            </Link>
+          ) : (
+            <Link
+              href={`/projects/${file.project.id}/files`}
+              className="inline-flex items-center gap-1 text-xs text-ink-soft hover:text-ink"
+            >
+              <ChevronLeft size={14} /> Arquivos de {file.project.name}
+            </Link>
+          )}
           <h1 className="truncate text-[20px] font-semibold leading-tight tracking-[-0.02em]">{file.title}</h1>
           <p className="text-xs text-ink-soft">
             {file.kind}
-            {file.reference ? ` · ${file.reference}` : ""} · {file.fileName} · {formatBytes(file.sizeBytes)} · enviado em{" "}
+            {file.reference ? ` · ${file.reference}` : ""} · {file.fileName}
+            {file.sha256 ? <span title={`SHA-256 ${file.sha256}`}> · código {file.sha256.slice(0, 12)}</span> : null} · {formatBytes(file.sizeBytes)} · enviado em{" "}
             {formatDate(file.createdAt)}
           </p>
         </div>
