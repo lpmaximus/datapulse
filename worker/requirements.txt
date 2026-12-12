@@ -1,0 +1,3 @@
+# Extrator do motor de verificação (M0). Licenças: MIT / Apache 2.0.
+# Não usar PyMuPDF (AGPL) — ver claude/arquitetura-motor-verificacao.md.
+pdfplumber==0.11.10

@@ -19,3 +19,9 @@ examples/*.mpp.xml
 
 # Cliente Prisma dos testes de isolamento (gerado por scripts/test-db-prepare.mjs)
 test/.prisma-client/
+
+# extrator (worker Python)
+worker/.venv/
+worker/**/__pycache__/
+worker/.pytest_cache/
+saida-m0/
