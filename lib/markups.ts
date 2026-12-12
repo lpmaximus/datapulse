@@ -522,3 +522,15 @@ export function resizeRect(
   }
   return { x, y, w, h };
 }
+
+/**
+ * Onde os erros são achados (diferencial frente ao ACC Forma): pendências por
+ * origem, com a fatia de cada uma. IA só aparece quando houver.
+ */
+export function originBreakdown(byOrigin: Record<MarkupOrigin, number>): { origin: MarkupOrigin; count: number; pct: number }[] {
+  const order: MarkupOrigin[] = ["SELF_REVIEW", "VERIFICATION", "CLIENT", "AI"];
+  const total = order.reduce((n, o) => n + (byOrigin[o] ?? 0), 0);
+  return order
+    .filter((o) => o !== "AI" || (byOrigin.AI ?? 0) > 0)
+    .map((o) => ({ origin: o, count: byOrigin[o] ?? 0, pct: total ? Math.round(((byOrigin[o] ?? 0) / total) * 100) : 0 }));
+}
