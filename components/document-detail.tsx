@@ -47,7 +47,14 @@ import { reviewDueDate } from "@/lib/business-days";
 import { currentAnalystId } from "@/lib/delegation";
 import { canAttachRevisionFile, canRemoveRevisionFile, type RevisionFileRole } from "@/lib/revision-files";
 import { RevisionFileControl } from "@/components/revision-file-control";
-import { summarizeMarkups, type MarkupColor, type MarkupStatus } from "@/lib/markups";
+import {
+  blockersForRelease,
+  blockersForVerification,
+  summarizeMarkups,
+  type MarkupColor,
+  type MarkupOrigin,
+  type MarkupStatus,
+} from "@/lib/markups";
 import type { FileState } from "@/components/revision-list";
 import {
   RequestDelegationForm,
@@ -63,7 +70,17 @@ import type {
   UserOption,
 } from "@/types/models";
 import { canSeeProject } from "@/lib/server/project-access";
-import { applicableIssueTypes, issueTypeLabel, phaseOfName, suggestRevision } from "@/lib/revision-lifecycle";
+import {
+  applicableIssueTypes,
+  checklistFor,
+  issueTypeLabel,
+  phaseOfName,
+  readyForClient,
+  STAGE_LABEL,
+  suggestRevision,
+  type InternalStage,
+} from "@/lib/revision-lifecycle";
+import { StartSelfReviewForm, SendToVerificationForm, VerifierOpinionForm } from "@/components/internal-review";
 
 const REVISION_SELECT = {
   id: true,
@@ -89,7 +106,18 @@ const REVISION_SELECT = {
     where: { revisionRole: { not: null } },
     select: { id: true, fileName: true, sizeBytes: true, revisionRole: true, revisionRound: true },
   },
-  markups: { select: { status: true, color: true } },
+  markups: { select: { status: true, color: true, origin: true } },
+  internalReview: true,
+  internalStage: true,
+  internalRound: true,
+  fileVersion: true,
+  verifierId: true,
+  verifierName: true,
+  selfReviewedById: true,
+  selfReviewedByName: true,
+  selfReviewedAt: true,
+  selfReviewFileId: true,
+  verifiedAt: true,
 } as const;
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -295,6 +323,11 @@ export async function DocumentDetail({
     writable &&
     current != null &&
     isActionAllowed(current.status, "SUBMITTED") &&
+    readyForClient({
+      status: current.status,
+      internalReview: current.internalReview ?? false,
+      internalStage: (current.internalStage ?? null) as InternalStage | null,
+    }) &&
     (canManageProjects(user) || doc.responsibleId === user.id);
 
   // Tipos de emissão do cliente do projeto que valem para esta revisão
@@ -368,6 +401,7 @@ export async function DocumentDetail({
     const ctx = {
       role,
       status: r.status,
+      internalStage: r.internalStage ?? null,
       isManager: canManageProjects(user),
       isResponsible: doc.responsibleId === user.id,
       isAnalyst:
@@ -383,7 +417,11 @@ export async function DocumentDetail({
   const issueFiles: Record<string, FileState> = Object.fromEntries(
     doc.revisions.map((r) => [
       r.id,
-      { ...fileState(r, "ISSUE", 0), markups: summarizeMarkups((r.markups ?? []) as { status: MarkupStatus; color: MarkupColor }[]) },
+      {
+        ...fileState(r, "ISSUE", r.fileVersion ?? 0),
+        version: (r.fileVersion ?? 0) + 1,
+        markups: summarizeMarkups((r.markups ?? []) as { status: MarkupStatus; color: MarkupColor; origin: MarkupOrigin }[]),
+      },
     ]),
   );
   const currentIssue = current ? issueFiles[current.id]?.file ?? null : null;
@@ -395,6 +433,44 @@ export async function DocumentDetail({
     if (r) commentedFiles[`${p.revisionId}:${p.round}`] = fileState(r, "COMMENTED", p.round, p.outcome != null && p.round === r.round);
   }
   const currentCommented = current && current.status === "IN_REVIEW" ? fileState(current, "COMMENTED", Math.max(1, current.round)) : null;
+
+  // Ciclo interno da revisão vigente (autorrevisão → verificação → pronta).
+  const cycleRev =
+    current && current.internalReview && current.status === "DRAFT" ? current : null;
+  const allMarkups = doc.revisions.flatMap((r) =>
+    (r.markups ?? []).map((m) => ({
+      color: m.color as MarkupColor,
+      status: m.status as MarkupStatus,
+      origin: (m.origin ?? "CLIENT") as MarkupOrigin,
+      revisionId: r.id,
+    })),
+  );
+  const cycleStage = (cycleRev?.internalStage ?? null) as InternalStage | null;
+  const isP1 = canManageProjects(user) || doc.responsibleId === user.id;
+  const verificationBlockers = cycleRev ? blockersForVerification(allMarkups, cycleRev.id).length : 0;
+  const releaseBlockers = cycleRev ? blockersForRelease(allMarkups, cycleRev.id).length : 0;
+  const checklistItems =
+    cycleRev && cycleStage === "SELF_REVIEW"
+      ? checklistFor(
+          await prisma.checklistTemplate.findMany({
+            where: { organizationId: user.organizationId },
+            select: { documentType: true, items: true },
+          }),
+          doc.type,
+        )
+      : [];
+  const verifierOptions = specialists
+    .filter((u) => u.id !== doc.responsibleId && u.id !== user.id)
+    .map((u) => ({ id: u.id, name: u.name }));
+  const cycleFile = cycleRev ? issueFiles[cycleRev.id]?.file ?? null : null;
+  const canVerify =
+    cycleRev != null &&
+    cycleStage === "VERIFICATION" &&
+    writable &&
+    user.role !== "EXECUTIVE" &&
+    (cycleRev.verifierId === user.id || canManageProjects(user)) &&
+    user.id !== doc.responsibleId &&
+    user.id !== cycleRev.selfReviewedById;
 
   const delegationCandidates = specialists.filter(
     (u) => u.id !== user.id && u.id !== (current?.specialist?.id ?? null),
@@ -524,6 +600,103 @@ export async function DocumentDetail({
         </div>
 
         <div className="space-y-6">
+          {cycleRev ? (
+            <div>
+              <SectionTitle hint={`revisão ${cycleRev.name} · ${STAGE_LABEL[cycleStage ?? "PRODUCTION"]}`}>
+                Ciclo interno
+              </SectionTitle>
+              <Card className="space-y-3">
+                <ol className="flex flex-wrap gap-1.5 text-[11px]">
+                  {(["PRODUCTION", "SELF_REVIEW", "VERIFICATION", "VERIFIED"] as const).map((st, i, all) => {
+                    const at = all.indexOf((cycleStage ?? "PRODUCTION") as (typeof all)[number]);
+                    return (
+                      <li
+                        key={st}
+                        className={
+                          i === at
+                            ? "rounded bg-accent px-2 py-0.5 font-medium text-white"
+                            : i < at
+                              ? "rounded bg-green-50 px-2 py-0.5 text-green-700"
+                              : "rounded bg-canvas px-2 py-0.5 text-ink-faint"
+                        }
+                      >
+                        {i + 1}. {STAGE_LABEL[st].split(" — ")[0]}
+                      </li>
+                    );
+                  })}
+                </ol>
+                {(cycleRev.internalRound ?? 0) > 0 ? (
+                  <p className="text-xs text-ink-faint">
+                    {cycleRev.internalRound} passagem(ns) pela verificação
+                    {cycleRev.verifierName ? ` · verificador ${cycleRev.verifierName}` : ""}
+                  </p>
+                ) : null}
+                {cycleFile ? (
+                  <a
+                    href={`/projects/${doc.project.id}/files/${cycleFile.id}`}
+                    className="flex items-center justify-between rounded-md border border-line bg-canvas px-3 py-2 text-sm font-medium text-ink hover:bg-accent-subtle"
+                  >
+                    {cycleStage === "SELF_REVIEW"
+                      ? "Autorrevisar no PDF"
+                      : cycleStage === "VERIFICATION"
+                        ? "Verificar no PDF"
+                        : "Abrir o PDF da revisão"}
+                    <span className="text-xs font-normal text-ink-soft">
+                      versão {(cycleRev.fileVersion ?? 0) + 1}
+                    </span>
+                  </a>
+                ) : null}
+
+                {!cycleStage ? (
+                  isP1 && writable ? (
+                    <>
+                      <p className="text-sm text-ink-soft">
+                        Quando terminar a elaboração, anexe o PDF e inicie a autorrevisão: confira o documento contra o checklist e
+                        marque por cores o que precisa corrigir.
+                      </p>
+                      <StartSelfReviewForm revisionId={cycleRev.id} hasFile={cycleFile != null} />
+                    </>
+                  ) : (
+                    <p className="text-sm text-ink-soft">Em elaboração pelo projetista.</p>
+                  )
+                ) : null}
+
+                {cycleStage === "SELF_REVIEW" ? (
+                  isP1 && writable && user.role !== "EXECUTIVE" ? (
+                    <SendToVerificationForm
+                      revisionId={cycleRev.id}
+                      checklist={checklistItems}
+                      verifiers={verifierOptions}
+                      blockers={verificationBlockers}
+                      needsNewFile={
+                        (cycleRev.internalRound ?? 0) > 0 && cycleFile != null && cycleRev.selfReviewFileId === cycleFile.id
+                      }
+                    />
+                  ) : (
+                    <p className="text-sm text-ink-soft">Em autorrevisão pelo projetista.</p>
+                  )
+                ) : null}
+
+                {cycleStage === "VERIFICATION" ? (
+                  canVerify ? (
+                    <VerifierOpinionForm revisionId={cycleRev.id} blockers={releaseBlockers} />
+                  ) : (
+                    <p className="text-sm text-ink-soft">
+                      Com {cycleRev.verifierName ?? "o verificador"} para a verificação independente.
+                    </p>
+                  )
+                ) : null}
+
+                {cycleStage === "VERIFIED" ? (
+                  <p className="text-sm text-green-700">
+                    Verificada{cycleRev.verifierName ? ` por ${cycleRev.verifierName}` : ""}
+                    {cycleRev.verifiedAt ? ` em ${formatDate(cycleRev.verifiedAt)}` : ""}. Pronta para enviar ao cliente (abaixo).
+                  </p>
+                ) : null}
+              </Card>
+            </div>
+          ) : null}
+
           {canAnalyze && current ? (
             <div>
               <SectionTitle hint={`revisão ${current.name}`}>

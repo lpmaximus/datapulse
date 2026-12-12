@@ -32,16 +32,30 @@ export interface RevisionFileContext {
   isResponsible: boolean;
   /** Analista da vez (designado, ou o responsável quando não há designado). */
   isAnalyst: boolean;
+  /** Etapa do ciclo interno (nulo = em produção ou sem ciclo). */
+  internalStage?: string | null;
 }
 
-export type Decision = { ok: true; replaces: boolean } | { ok: false; error: string };
+export type Decision = { ok: true; replaces: boolean; newVersion?: boolean } | { ok: false; error: string };
 
 export function canAttachRevisionFile(c: RevisionFileContext): Decision {
   if (c.role === "ISSUE") {
     if (!c.isManager && !c.isResponsible) {
       return { ok: false, error: "Só o gerente ou o projetista do documento anexam o PDF da revisão." };
     }
-    if (c.status === "DRAFT") return { ok: true, replaces: c.hasExisting };
+    if (c.status === "DRAFT") {
+      // Ciclo interno: na autorrevisão cada PDF corrigido é uma versão nova (a
+      // anterior fica guardada com as marcações dela); na verificação e depois
+      // de verificada, trava — vai ao cliente o arquivo verificado.
+      if (c.internalStage === "VERIFICATION") {
+        return { ok: false, error: "Em verificação: o PDF fica travado até o parecer do revisor." };
+      }
+      if (c.internalStage === "VERIFIED") {
+        return { ok: false, error: "Revisão verificada: este é o PDF que segue ao cliente e não pode ser trocado." };
+      }
+      if (c.internalStage === "SELF_REVIEW" && c.hasExisting) return { ok: true, replaces: false, newVersion: true };
+      return { ok: true, replaces: c.hasExisting };
+    }
     if (c.status === "IN_REVIEW" && !c.hasExisting) return { ok: true, replaces: false };
     return {
       ok: false,
@@ -65,13 +79,19 @@ export function canAttachRevisionFile(c: RevisionFileContext): Decision {
 }
 
 export function canRemoveRevisionFile(c: Omit<RevisionFileContext, "hasExisting">): Decision {
+  if (c.role === "ISSUE" && c.internalStage) {
+    return { ok: false, error: "Depois de iniciada a autorrevisão as versões do PDF ficam guardadas: anexe uma versão nova." };
+  }
   const attach = canAttachRevisionFile({ ...c, hasExisting: true });
   return attach.ok ? { ok: true, replaces: false } : attach;
 }
 
-/** Passagem a que o arquivo pertence: 0 para a emissão, a passagem atual para o comentado. */
-export function fileRound(role: RevisionFileRole, revisionRound: number): number {
-  return role === "ISSUE" ? 0 : Math.max(1, revisionRound);
+/**
+ * Número do arquivo: no PDF da emissão, a versão atual (0 = primeira; sobe a
+ * cada PDF corrigido na autorrevisão); no comentado, a passagem atual.
+ */
+export function fileRound(role: RevisionFileRole, revisionRound: number, fileVersion = 0): number {
+  return role === "ISSUE" ? fileVersion : Math.max(1, revisionRound);
 }
 
 /** Nome do blob: dentro do prefixo do projeto, identificável pela revisão. */
@@ -90,5 +110,6 @@ export function revisionFileTitle(
   round: number,
 ): string {
   const base = `${doc.number ?? doc.name} ${revisionName}`;
-  return (role === "ISSUE" ? base : `${base} — comentado (passagem ${round})`).slice(0, 300);
+  if (role === "ISSUE") return (round > 0 ? `${base} — versão ${round + 1}` : base).slice(0, 300);
+  return `${base} — comentado (passagem ${round})`.slice(0, 300);
 }

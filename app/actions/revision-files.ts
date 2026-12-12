@@ -52,7 +52,7 @@ export async function registerRevisionFile(formData: FormData): Promise<Revision
 
   const gate = await revisionFileGate(me, revisionId, role, "attach");
   if (!gate.decision.ok || !gate.revision) return { error: gate.decision.ok ? "Revisão não encontrada." : gate.decision.error };
-  const { revision, round, existing } = gate;
+  const { revision, round, existing, newVersion } = gate;
   const projectId = revision.document.projectId;
 
   // Só caminhos deste projeto e com o nome reservado a esta revisão.
@@ -109,6 +109,9 @@ export async function registerRevisionFile(formData: FormData): Promise<Revision
           revisionRound: round,
         },
       }),
+      ...(newVersion
+        ? [prisma.documentRevision.update({ where: { id: revision.id }, data: { fileVersion: round } })]
+        : []),
     ]);
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {

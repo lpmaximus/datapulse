@@ -26,8 +26,8 @@ test("exporta com todas as ferramentas, cores e tipos de linha + lista de pendê
   const markups = [
     { ...base, number: 1, page: 1, kind: "CLOUD", color: "RED", lineStyle: "DASHED", points: [[100, 100], [300, 220]], comment: "Conferir cota do flange — ação: revisar ≥ 2 vezes" },
     { ...base, number: 2, page: 1, kind: "CALLOUT", color: "RED", points: [[400, 300], [500, 500], [650, 460]], comment: "Indicar o tipo de solda nesta junta (filete 6 mm?) com texto longo para quebrar em várias linhas dentro da caixa" },
-    { ...base, number: 3, page: 1, kind: "RECT", color: "BLUE", lineStyle: "DASHDOT", strokeWidth: 4, points: [[700, 100], [900, 300]], comment: "Excluir detalhe duplicado", status: "ADDRESSED", reply: "Removido na R01", repliedByName: "Luiz Cruz", repliedAt: new Date("2026-12-08T10:00:00Z") },
-    { ...base, number: 4, page: 2, kind: "ARROW", color: "RED", lineStyle: "DOTTED", points: [[50, 50], [200, 200]], comment: "Seta na folha girada", status: "NOT_ADDRESSED", reply: "Mantido conforme norma" },
+    { ...base, number: 3, page: 1, kind: "RECT", color: "BLUE", lineStyle: "DASHDOT", strokeWidth: 4, points: [[700, 100], [900, 300]], comment: "Excluir detalhe duplicado", status: "CLOSED", answer: "IMPLEMENTED", reply: "Removido na R01", repliedByName: "Luiz Cruz", repliedAt: new Date("2026-12-08T10:00:00Z") },
+    { ...base, number: 4, page: 2, kind: "ARROW", color: "RED", lineStyle: "DOTTED", points: [[50, 50], [200, 200]], comment: "Seta na folha girada", status: "ANSWERED", answer: "NOT_IMPLEMENTED", reply: "Mantido conforme norma" },
     { ...base, number: 5, page: 1, kind: "TEXT", color: "RED", points: [[100, 600]], comment: "Nota de texto" },
     { ...base, number: null, page: 1, kind: "INK", color: "YELLOW", strokeWidth: 14, points: [[100, 700], [300, 700], [350, 690]], comment: "" },
     { ...base, number: null, page: 1, kind: "INK", color: "GREEN", points: [[100, 680], [300, 680]], comment: "" },

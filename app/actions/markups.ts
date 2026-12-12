@@ -4,12 +4,17 @@ import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireWriter } from "@/lib/authz";
-import { actorFor, loadMarkup, loadMarkupRevision } from "@/lib/server/markups";
+import { actorFor, currentRevisionOf, loadMarkup, loadMarkupRevision } from "@/lib/server/markups";
+import { currentAnalystId } from "@/lib/delegation";
 import {
-  canCreateMarkup,
+  canAnswerMarkup,
   canEditMarkup,
-  canReplyMarkup,
+  canRecheckMarkup,
   cleanComment,
+  markingOrigin,
+  parseAnswer,
+  parseVerdict,
+  statusAfterRecheck,
   isIssueColor,
   nextMarkupNumber,
   parseColor,
@@ -17,7 +22,7 @@ import {
   parseStrokeWidth,
   parseGeometry,
   parseKind,
-  parseReplyStatus,
+  type MarkupOrigin,
 } from "@/lib/markups";
 
 export interface MarkupState {
@@ -43,8 +48,13 @@ export async function createMarkup(formData: FormData): Promise<MarkupState> {
   const me = await requireWriter();
   const revision = await loadMarkupRevision(me, str(formData, "revisionId"));
   if (!revision) return { error: NOT_FOUND };
-  if (!canCreateMarkup(revision.status, actorFor(me, revision))) {
-    return { error: "Só o analista da revisão ou o gerente marcam, e só enquanto a revisão está em análise." };
+  // A origem sai da etapa: autorrevisão (P1), verificação (P2) ou análise do cliente.
+  const origin = markingOrigin(revision, actorFor(me, revision));
+  if (!origin) {
+    return {
+      error:
+        "Marca quem está com a revisão agora: o projetista na autorrevisão, o verificador na verificação, o analista na análise do cliente (ou o gerente).",
+    };
   }
   const kind = parseKind(str(formData, "kind"));
   if (!kind) return { error: "Ferramenta inválida." };
@@ -63,7 +73,7 @@ export async function createMarkup(formData: FormData): Promise<MarkupState> {
   if (comment === null) return { error: "Escreva o comentário da marcação." };
 
   const file = await prisma.projectFile.findFirst({
-    where: { revisionId: revision.id, revisionRole: "ISSUE", revisionRound: 0, organizationId: me.organizationId },
+    where: { revisionId: revision.id, revisionRole: "ISSUE", revisionRound: revision.fileVersion, organizationId: me.organizationId },
     select: { id: true },
   });
   if (!file) return { error: "Esta revisão não tem PDF anexado." };
@@ -89,6 +99,8 @@ export async function createMarkup(formData: FormData): Promise<MarkupState> {
           comment,
           authorId: me.id,
           authorName: me.name,
+          origin,
+          internalRound: revision.internalRound,
         },
         select: { id: true },
       });
@@ -113,8 +125,8 @@ export async function updateMarkup(formData: FormData): Promise<MarkupState> {
   const found = await loadMarkup(me, str(formData, "markupId"));
   if (!found) return { error: NOT_FOUND };
   const { markup, revision } = found;
-  if (!canEditMarkup(revision.status, { ...actorFor(me, revision), isAuthor: markup.authorId === me.id })) {
-    return { error: "Depois do parecer a marcação não muda; só o autor ou o gerente ajustam antes disso." };
+  if (!canEditMarkup(revision, { ...actorFor(me, revision), isAuthor: markup.authorId === me.id }, markup.origin as MarkupOrigin)) {
+    return { error: "A marcação só muda enquanto a etapa em que foi feita está aberta, pelo autor ou pelo gerente." };
   }
   const data: Prisma.DocumentMarkupUpdateManyMutationInput = {};
 
@@ -157,34 +169,89 @@ export async function deleteMarkup(formData: FormData): Promise<MarkupState> {
   const found = await loadMarkup(me, str(formData, "markupId"));
   if (!found) return { error: NOT_FOUND };
   const { markup, revision } = found;
-  if (!canEditMarkup(revision.status, { ...actorFor(me, revision), isAuthor: markup.authorId === me.id })) {
-    return { error: "Depois do parecer a marcação não pode ser removida." };
+  if (!canEditMarkup(revision, { ...actorFor(me, revision), isAuthor: markup.authorId === me.id }, markup.origin as MarkupOrigin)) {
+    return { error: "Depois que a etapa fecha a marcação não pode ser removida." };
   }
   await prisma.documentMarkup.deleteMany({ where: { id: markup.id, organizationId: me.organizationId } });
   revalidate(revision.document.id, revision.document.projectId, markup.fileId);
   return { ok: true };
 }
 
-/** Resposta da projetista: Atendida / Não atendida + texto (depois do parecer). */
-export async function replyMarkup(formData: FormData): Promise<MarkupState> {
+/**
+ * Resposta do projetista (P1) à pendência: Em correção, ou Respondida
+ * (implementada / não implementada, esta com justificativa). Responder não
+ * encerra: quem achou confere (recheckMarkup).
+ */
+export async function answerMarkup(formData: FormData): Promise<MarkupState> {
   const me = await requireWriter();
   const found = await loadMarkup(me, str(formData, "markupId"));
   if (!found) return { error: NOT_FOUND };
   const { markup, revision } = found;
   if (!isIssueColor(markup.color)) return { error: "Indicação (amarelo/verde) não é pendência: não recebe resposta." };
-  if (!canReplyMarkup(revision.status, actorFor(me, revision))) {
-    return { error: "A projetista do documento (ou o gerente) responde depois do parecer." };
+  const m = { origin: markup.origin as MarkupOrigin, status: markup.status };
+  if (!canAnswerMarkup(m, revision, actorFor(me, revision))) {
+    return {
+      error:
+        "O projetista do documento (ou o gerente) responde: as pendências internas durante a autorrevisão; as do cliente depois do parecer.",
+    };
   }
-  const status = parseReplyStatus(str(formData, "status"));
-  if (!status) return { error: "Escolha Atendida ou Não atendida." };
+  const choice = parseAnswer(str(formData, "answer"));
+  if (!choice) return { error: "Escolha: em correção, implementada ou não implementada." };
   const reply = cleanComment(formData.get("reply"));
-  if (status === "NOT_ADDRESSED" && !reply) return { error: "Explique por que não foi atendida." };
+  if (choice === "NOT_IMPLEMENTED" && !reply) return { error: "Justifique por que não foi implementada." };
   await prisma.documentMarkup.updateMany({
     where: { id: markup.id, organizationId: me.organizationId },
     data:
-      status === "OPEN"
-        ? { status, reply: null, repliedById: null, repliedByName: null, repliedAt: null }
-        : { status, reply, repliedById: me.id, repliedByName: me.name, repliedAt: new Date() },
+      choice === "IN_CORRECTION"
+        ? { status: "IN_CORRECTION", answer: null, reply, repliedById: me.id, repliedByName: me.name, repliedAt: new Date() }
+        : { status: "ANSWERED", answer: choice, reply, repliedById: me.id, repliedByName: me.name, repliedAt: new Date() },
+  });
+  revalidate(revision.document.id, revision.document.projectId, markup.fileId);
+  return { ok: true };
+}
+
+/**
+ * Conferência por quem achou: encerra (correção confirmada), reabre (volta ao
+ * projetista) ou aceita como desvio (com justificativa; libera a emissão).
+ */
+export async function recheckMarkup(formData: FormData): Promise<MarkupState> {
+  const me = await requireWriter();
+  const found = await loadMarkup(me, str(formData, "markupId"));
+  if (!found) return { error: NOT_FOUND };
+  const { markup, revision } = found;
+  if (!isIssueColor(markup.color)) return { error: "Indicação (amarelo/verde) não é pendência." };
+  const verdict = parseVerdict(str(formData, "verdict"));
+  if (!verdict) return { error: "Escolha: encerrar, reabrir ou aceitar como desvio." };
+  const note = cleanComment(formData.get("note"));
+  if (verdict !== "CLOSE" && !note) {
+    return { error: verdict === "REOPEN" ? "Diga o que ainda falta corrigir." : "Justifique a aceitação como desvio." };
+  }
+  const current = await currentRevisionOf(revision.document.id);
+  const actor = actorFor(me, revision);
+  const allowed = canRecheckMarkup(
+    { origin: markup.origin as MarkupOrigin, status: markup.status },
+    revision,
+    {
+      status: current?.status ?? revision.status,
+      internalStage: current?.internalStage ?? null,
+      sameRevision: current?.id === revision.id,
+      isCurrentAnalyst:
+        current != null &&
+        currentAnalystId({ specialistId: current.specialistId, responsibleId: revision.document.responsibleId }) === me.id,
+    },
+    actor,
+  );
+  if (!allowed) {
+    return {
+      error:
+        "Confere quem achou a pendência: o projetista as da autorrevisão, o verificador as da verificação, o analista do cliente as do cliente (ou o gerente).",
+    };
+  }
+  const next = statusAfterRecheck(markup.status, verdict);
+  if (!next) return { error: "Só se encerra ou reabre uma pendência já respondida pelo projetista." };
+  await prisma.documentMarkup.updateMany({
+    where: { id: markup.id, organizationId: me.organizationId },
+    data: { status: next, checkedById: me.id, checkedByName: me.name, checkedAt: new Date(), checkNote: note },
   });
   revalidate(revision.document.id, revision.document.projectId, markup.fileId);
   return { ok: true };

@@ -157,6 +157,12 @@ export default async function RegistersPage() {
           documentos são <strong>desativados</strong>, nunca excluídos — o
           histórico precisa continuar legível.
         </p>
+        <p className="mt-2 text-sm">
+          <a href="/settings/registers/checklists" className="text-accent hover:underline">
+            Checklist da autorrevisão
+          </a>
+          <span className="text-ink-faint"> · tipos de emissão: na tabela de clientes abaixo</span>
+        </p>
       </div>
 
       {/* --------------------------- papéis de acesso -------------------------- */}

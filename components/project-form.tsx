@@ -15,6 +15,8 @@ export type ProjectFormValues = {
   managerId?: string | null;
   startsAt?: string | null; // yyyy-mm-dd
   endsAt?: string | null;
+  /** Ciclo interno (autorrevisão + verificação) nas revisões novas. Padrão: ligado. */
+  internalReview?: boolean;
 };
 
 /** Formulário compartilhado por "Novo projeto" e "Editar projeto". */
@@ -115,6 +117,19 @@ export function ProjectForm({
             ))}
           </select>
         </Field>
+      </div>
+      <div className="sm:col-span-2">
+        <input type="hidden" name="internalReviewField" value="1" />
+        <label className="flex items-start gap-2 rounded-md border border-line px-3 py-2 text-sm">
+          <input type="checkbox" name="internalReview" defaultChecked={values.internalReview ?? true} className="mt-0.5" />
+          <span>
+            <span className="font-medium text-ink">Ciclo interno obrigatório</span>
+            <span className="block text-xs text-ink-soft">
+              Toda revisão nova passa pela autorrevisão do projetista e pela verificação de outra pessoa antes de ir ao
+              cliente. Desligue só em equipe de uma pessoa. Revisões já cadastradas não mudam.
+            </span>
+          </span>
+        </label>
       </div>
       <div className="sm:col-span-2">
         <Field label="Gerente do projeto" hint="Responsável por convocar avaliações e responder pelo DRI.">

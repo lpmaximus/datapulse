@@ -1,36 +1,112 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  canCreateMarkup, canEditMarkup, canReplyMarkup, parseGeometry, parseKind, parseReplyStatus,
+  canCreateMarkup, canEditMarkup, canAnswerMarkup, canRecheckMarkup, markingOrigin, parseAnswer, parseVerdict,
+  statusAfterRecheck, blockersForVerification, blockersForRelease, STATUS_LABEL, ORIGIN_LABEL,
+  parseGeometry, parseKind,
   cleanComment, nextMarkupNumber, summarizeMarkups, badgeColor, cloudPath, COLOR_INFO, UI_COLOR,
   isIssueColor, isCheckMark, parseColor, parseStrokeWidth, screenStroke, KIND_LABEL,
 } from "../lib/markups.ts";
 
 const none = { isManager: false, isAnalyst: false, isResponsible: false };
 
-test("quem marca: analista ou gerente, só em análise; projetista não; executivo nunca", () => {
-  assert.equal(canCreateMarkup("IN_REVIEW", { ...none, isAnalyst: true }), true);
-  assert.equal(canCreateMarkup("IN_REVIEW", { ...none, isManager: true }), true);
-  assert.equal(canCreateMarkup("IN_REVIEW", { ...none, isResponsible: true }), false);
-  assert.equal(canCreateMarkup("IN_REVIEW", { ...none, isManager: true, isExecutive: true }), false);
-  for (const s of ["DRAFT", "COMMENTED", "APPROVED", "SUPERSEDED"]) {
-    assert.equal(canCreateMarkup(s, { ...none, isAnalyst: true }), false, s);
+const st = (status, internalStage = null) => ({ status, internalStage });
+
+test("quem marca e com que origem: P1 na autorrevisão, P2 na verificação, analista na análise", () => {
+  assert.equal(markingOrigin(st("IN_REVIEW"), { ...none, isAnalyst: true }), "CLIENT");
+  assert.equal(markingOrigin(st("IN_REVIEW"), { ...none, isManager: true }), "CLIENT");
+  assert.equal(markingOrigin(st("IN_REVIEW"), { ...none, isResponsible: true }), null);
+  assert.equal(markingOrigin(st("DRAFT", "SELF_REVIEW"), { ...none, isResponsible: true }), "SELF_REVIEW");
+  assert.equal(markingOrigin(st("DRAFT", "SELF_REVIEW"), { ...none, isVerifier: true }), null);
+  assert.equal(markingOrigin(st("DRAFT", "VERIFICATION"), { ...none, isVerifier: true }), "VERIFICATION");
+  assert.equal(markingOrigin(st("DRAFT", "VERIFICATION"), { ...none, isResponsible: true }), null);
+  assert.equal(markingOrigin(st("DRAFT", "VERIFICATION"), { ...none, isManager: true }), "VERIFICATION");
+  assert.equal(markingOrigin(st("DRAFT"), { ...none, isManager: true }), null);
+  assert.equal(markingOrigin(st("DRAFT", "VERIFIED"), { ...none, isManager: true }), null);
+  assert.equal(canCreateMarkup(st("IN_REVIEW"), { ...none, isManager: true, isExecutive: true }), false);
+  for (const s of ["COMMENTED", "APPROVED", "SUPERSEDED"]) {
+    assert.equal(canCreateMarkup(st(s), { ...none, isAnalyst: true }), false, s);
   }
 });
 
-test("editar/remover: autor ou gerente, até o parecer", () => {
-  assert.equal(canEditMarkup("IN_REVIEW", { ...none, isAuthor: true }), true);
-  assert.equal(canEditMarkup("IN_REVIEW", { ...none, isManager: true, isAuthor: false }), true);
-  assert.equal(canEditMarkup("IN_REVIEW", { ...none, isAnalyst: true, isAuthor: false }), false);
-  assert.equal(canEditMarkup("COMMENTED", { ...none, isAuthor: true }), false);
+test("editar/remover: autor ou gerente, enquanto a etapa da marcação está aberta", () => {
+  assert.equal(canEditMarkup(st("IN_REVIEW"), { ...none, isAnalyst: true, isAuthor: true }, "CLIENT"), true);
+  assert.equal(canEditMarkup(st("IN_REVIEW"), { ...none, isManager: true, isAuthor: false }, "CLIENT"), true);
+  assert.equal(canEditMarkup(st("IN_REVIEW"), { ...none, isAnalyst: true, isAuthor: false }, "CLIENT"), false);
+  assert.equal(canEditMarkup(st("COMMENTED"), { ...none, isAnalyst: true, isAuthor: true }, "CLIENT"), false);
+  // Marcação da verificação não muda quando a revisão volta à autorrevisão.
+  assert.equal(canEditMarkup(st("DRAFT", "SELF_REVIEW"), { ...none, isManager: true, isAuthor: true }, "VERIFICATION"), false);
+  assert.equal(canEditMarkup(st("DRAFT", "VERIFICATION"), { ...none, isVerifier: true, isAuthor: true }, "VERIFICATION"), true);
 });
 
-test("responder: projetista ou gerente, depois do parecer", () => {
-  assert.equal(canReplyMarkup("COMMENTED", { ...none, isResponsible: true }), true);
-  assert.equal(canReplyMarkup("SUPERSEDED", { ...none, isResponsible: true }), true);
-  assert.equal(canReplyMarkup("APPROVED", { ...none, isManager: true }), true);
-  assert.equal(canReplyMarkup("IN_REVIEW", { ...none, isResponsible: true }), false);
-  assert.equal(canReplyMarkup("COMMENTED", { ...none, isAnalyst: true }), false);
+test("responder: projetista/gerente — internas na autorrevisão, do cliente depois do parecer", () => {
+  const p1 = { ...none, isResponsible: true };
+  assert.equal(canAnswerMarkup({ origin: "CLIENT", status: "OPEN" }, st("COMMENTED"), p1), true);
+  assert.equal(canAnswerMarkup({ origin: "CLIENT", status: "OPEN" }, st("SUPERSEDED"), p1), true);
+  assert.equal(canAnswerMarkup({ origin: "CLIENT", status: "OPEN" }, st("IN_REVIEW"), p1), false);
+  assert.equal(canAnswerMarkup({ origin: "CLIENT", status: "OPEN" }, st("COMMENTED"), { ...none, isAnalyst: true }), false);
+  assert.equal(canAnswerMarkup({ origin: "VERIFICATION", status: "OPEN" }, st("DRAFT", "SELF_REVIEW"), p1), true);
+  assert.equal(canAnswerMarkup({ origin: "VERIFICATION", status: "OPEN" }, st("DRAFT", "VERIFICATION"), p1), false);
+  assert.equal(canAnswerMarkup({ origin: "SELF_REVIEW", status: "REOPENED" }, st("DRAFT", "SELF_REVIEW"), p1), true);
+  // Encerrada não se responde mais; respondida pode trocar a resposta.
+  assert.equal(canAnswerMarkup({ origin: "CLIENT", status: "CLOSED" }, st("COMMENTED"), p1), false);
+  assert.equal(canAnswerMarkup({ origin: "CLIENT", status: "ANSWERED" }, st("COMMENTED"), p1), true);
+  assert.equal(canAnswerMarkup({ origin: "CLIENT", status: "AWAITING_RECHECK" }, st("COMMENTED"), p1), false);
+});
+
+test("conferir: quem achou (ou gerente); responder não encerra", () => {
+  const cur = { status: "IN_REVIEW", sameRevision: false, isCurrentAnalyst: true };
+  // Autorrevisão: o próprio P1.
+  assert.equal(canRecheckMarkup({ origin: "SELF_REVIEW", status: "ANSWERED" }, st("DRAFT", "SELF_REVIEW"), cur, { ...none, isResponsible: true }), true);
+  // Verificação: só o P2, durante a verificação.
+  assert.equal(canRecheckMarkup({ origin: "VERIFICATION", status: "AWAITING_RECHECK" }, st("DRAFT", "VERIFICATION"), cur, { ...none, isVerifier: true }), true);
+  assert.equal(canRecheckMarkup({ origin: "VERIFICATION", status: "AWAITING_RECHECK" }, st("DRAFT", "VERIFICATION"), cur, { ...none, isResponsible: true }), false);
+  assert.equal(canRecheckMarkup({ origin: "VERIFICATION", status: "ANSWERED" }, st("DRAFT", "SELF_REVIEW"), cur, { ...none, isVerifier: true }), false);
+  // Cliente: o analista da revisão seguinte em análise.
+  assert.equal(canRecheckMarkup({ origin: "CLIENT", status: "AWAITING_RECHECK" }, st("COMMENTED"), cur, { ...none, isAnalyst: true }), true);
+  assert.equal(canRecheckMarkup({ origin: "CLIENT", status: "AWAITING_RECHECK" }, st("COMMENTED"), { ...cur, isCurrentAnalyst: false }, { ...none }), false);
+  assert.equal(canRecheckMarkup({ origin: "CLIENT", status: "AWAITING_RECHECK" }, st("COMMENTED"), { ...cur, status: "DRAFT" }, { ...none, isAnalyst: true }), false);
+  assert.equal(canRecheckMarkup({ origin: "CLIENT", status: "AWAITING_RECHECK" }, st("COMMENTED"), { ...cur, status: "DRAFT" }, { ...none, isManager: true }), true);
+  // Resolvida não se confere de novo.
+  assert.equal(canRecheckMarkup({ origin: "CLIENT", status: "CLOSED" }, st("COMMENTED"), cur, { ...none, isManager: true }), false);
+});
+
+test("conferência: encerrar/reabrir só o respondido; desvio de qualquer situação aberta", () => {
+  assert.equal(statusAfterRecheck("ANSWERED", "CLOSE"), "CLOSED");
+  assert.equal(statusAfterRecheck("AWAITING_RECHECK", "REOPEN"), "REOPENED");
+  assert.equal(statusAfterRecheck("OPEN", "CLOSE"), null);
+  assert.equal(statusAfterRecheck("OPEN", "DEVIATION"), "DEVIATION");
+  assert.equal(statusAfterRecheck("CLOSED", "DEVIATION"), null);
+  assert.equal(parseVerdict("CLOSE"), "CLOSE");
+  assert.equal(parseVerdict("x"), null);
+  assert.equal(parseAnswer("NOT_IMPLEMENTED"), "NOT_IMPLEMENTED");
+  assert.equal(parseAnswer("ADDRESSED"), null);
+  assert.equal(Object.keys(STATUS_LABEL).length, 7);
+  assert.equal(ORIGIN_LABEL.VERIFICATION, "Verificação");
+});
+
+test("trava: P1→P2 sem pendência com o projetista e com a autorrevisão encerrada", () => {
+  const m = (o) => ({ color: "RED", status: "OPEN", origin: "CLIENT", revisionId: "r2", ...o });
+  assert.equal(blockersForVerification([m({ status: "ANSWERED" })], "r2").length, 0);
+  assert.equal(blockersForVerification([m({ status: "OPEN", revisionId: "r1" })], "r2").length, 1);
+  assert.equal(blockersForVerification([m({ status: "REOPENED" })], "r2").length, 1);
+  assert.equal(blockersForVerification([m({ origin: "SELF_REVIEW", status: "ANSWERED" })], "r2").length, 1);
+  assert.equal(blockersForVerification([m({ origin: "SELF_REVIEW", status: "CLOSED" })], "r2").length, 0);
+  // Indicação (amarelo/verde) nunca trava.
+  assert.equal(blockersForVerification([m({ color: "YELLOW" })], "r2").length, 0);
+});
+
+test("trava: aprovação do revisor e envio ao cliente sem pendência interna aberta; desvio libera", () => {
+  const m = (o) => ({ color: "BLUE", status: "ANSWERED", origin: "VERIFICATION", revisionId: "r2", ...o });
+  assert.equal(blockersForRelease([m()], "r2").length, 1);
+  assert.equal(blockersForRelease([m({ status: "AWAITING_RECHECK" })], "r2").length, 1);
+  assert.equal(blockersForRelease([m({ status: "CLOSED" })], "r2").length, 0);
+  assert.equal(blockersForRelease([m({ status: "DEVIATION" })], "r2").length, 0);
+  // Do cliente, já respondida: segue para a reconferência do cliente.
+  assert.equal(blockersForRelease([m({ origin: "CLIENT", revisionId: "r1" })], "r2").length, 0);
+  assert.equal(blockersForRelease([m({ origin: "CLIENT", status: "OPEN", revisionId: "r1" })], "r2").length, 1);
+  // Interna de revisão anterior já encerrada no ciclo dela não pesa.
+  assert.equal(blockersForRelease([m({ revisionId: "r1", status: "CLOSED" })], "r2").length, 0);
 });
 
 test("geometria por ferramenta", () => {
@@ -49,8 +125,6 @@ test("geometria por ferramenta", () => {
 test("entradas", () => {
   assert.equal(parseKind("CLOUD"), "CLOUD");
   assert.equal(parseKind("CIRCLE"), null);
-  assert.equal(parseReplyStatus("ADDRESSED"), "ADDRESSED");
-  assert.equal(parseReplyStatus("DONE"), null);
   assert.equal(cleanComment("   "), null);
   assert.equal(cleanComment("x".repeat(3000)).length, 2000);
   assert.equal(nextMarkupNumber([]), 1);
@@ -58,12 +132,15 @@ test("entradas", () => {
 });
 
 test("contagem e cores", () => {
-  assert.deepEqual(summarizeMarkups([{ status: "OPEN" }, { status: "ADDRESSED" }, { status: "OPEN" }]), {
-    total: 3, open: 2, addressed: 1, notAddressed: 0, checked: 0,
-  });
+  const sum = summarizeMarkups([{ status: "OPEN" }, { status: "ANSWERED", origin: "VERIFICATION" }, { status: "CLOSED", origin: "SELF_REVIEW" }]);
+  assert.deepEqual(
+    { total: sum.total, open: sum.open, answered: sum.answered, resolved: sum.resolved, checked: sum.checked },
+    { total: 3, open: 1, answered: 1, resolved: 1, checked: 0 },
+  );
+  assert.deepEqual(sum.byOrigin, { SELF_REVIEW: 1, VERIFICATION: 1, CLIENT: 1, AI: 0 });
   assert.equal(badgeColor({ color: "RED", status: "OPEN" }), COLOR_INFO.RED.hex);
-  assert.equal(badgeColor({ color: "BLUE", status: "NOT_ADDRESSED" }), COLOR_INFO.BLUE.hex);
-  assert.equal(badgeColor({ color: "RED", status: "ADDRESSED" }), UI_COLOR.addressed);
+  assert.equal(badgeColor({ color: "BLUE", status: "ANSWERED" }), COLOR_INFO.BLUE.hex);
+  assert.equal(badgeColor({ color: "RED", status: "CLOSED" }), UI_COLOR.addressed);
 });
 
 test("nuvem: caminho fechado com arcos", () => {
@@ -90,9 +167,9 @@ test("cor = situação (tabela de CQP): vermelho/azul pendência, amarelo/verde 
       { status: "OPEN", color: "RED" },
       { status: "OPEN", color: "YELLOW" },
       { status: "OPEN", color: "GREEN" },
-      { status: "ADDRESSED", color: "BLUE" },
-    ]),
-    { total: 2, open: 1, addressed: 1, notAddressed: 0, checked: 2 },
+      { status: "ANSWERED", color: "BLUE" },
+    ]).checked,
+    2,
   );
 });
 

@@ -9,8 +9,22 @@ import { formatDate } from "@/lib/format";
 import { isProjectWritable } from "@/lib/tasks";
 import { PdfViewer } from "@/components/pdf-viewer";
 import type { MarkupConfig } from "@/components/pdf-markups";
-import { actorFor } from "@/lib/server/markups";
-import { canCreateMarkup, canEditMarkup, canReplyMarkup, type MarkupColor, type MarkupKind, type MarkupLineStyle, type MarkupStatus, type Point } from "@/lib/markups";
+import { actorFor, currentRevisionOf } from "@/lib/server/markups";
+import { currentAnalystId } from "@/lib/delegation";
+import {
+  ORIGIN_LABEL,
+  canAnswerMarkup,
+  canEditMarkup,
+  canRecheckMarkup,
+  markingOrigin,
+  type MarkupAnswer,
+  type MarkupColor,
+  type MarkupKind,
+  type MarkupLineStyle,
+  type MarkupOrigin,
+  type MarkupStatus,
+  type Point,
+} from "@/lib/markups";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +56,7 @@ export default async function ProjectFileViewPage({
       createdAt: true,
       project: { select: { id: true, name: true } },
       revisionRole: true,
+      revisionRound: true,
       revision: {
         select: {
           id: true,
@@ -49,6 +64,11 @@ export default async function ProjectFileViewPage({
           status: true,
           round: true,
           specialistId: true,
+          internalStage: true,
+          internalRound: true,
+          fileVersion: true,
+          verifierId: true,
+          sequence: true,
           document: {
             select: {
               id: true,
@@ -89,29 +109,33 @@ export default async function ProjectFileViewPage({
         authorId: true,
         authorName: true,
         createdAt: true,
+        origin: true,
         status: true,
+        answer: true,
         reply: true,
         repliedByName: true,
         repliedAt: true,
+        checkedByName: true,
+        checkedAt: true,
+        checkNote: true,
       },
     });
-    const canCreate = writable && canCreateMarkup(rev.status, actor);
-    const canReply = writable && canReplyMarkup(rev.status, actor) && rows.length > 0;
-    markup = {
-      revisionId: rev.id,
-      revisionName: rev.name,
-      canCreate,
-      canReply,
-      note: canCreate
-        ? "Escolha uma ferramenta e desenhe na folha (formatação à esquerda). Clique numa marcação para movê-la ou reformatá-la até o parecer. Vermelho e azul viram pendência; amarelo e verde são só indicação."
-        : canReply
-          ? "Responda cada marcação: Atendida ou Não atendida."
-          : rev.status === "DRAFT"
-            ? "As marcações começam quando a revisão for emitida para análise."
-            : rev.status === "IN_REVIEW"
-              ? "Em análise: só o analista da revisão ou o gerente marcam."
-              : undefined,
-      items: rows.map((m) => ({
+    // Marca-se só sobre a versão atual do PDF; versões anteriores ficam como histórico.
+    const isCurrentVersion = file.revisionRound === rev.fileVersion;
+    const origin = isCurrentVersion ? markingOrigin(rev, actor) : null;
+    const canCreate = writable && origin != null;
+    const current = await currentRevisionOf(rev.document.id);
+    const currentCtx = {
+      status: current?.status ?? rev.status,
+      internalStage: current?.internalStage ?? null,
+      sameRevision: current?.id === rev.id,
+      isCurrentAnalyst:
+        current != null &&
+        currentAnalystId({ specialistId: current.specialistId, responsibleId: rev.document.responsibleId }) === user.id,
+    };
+    const items: NonNullable<MarkupConfig["items"]> = rows.map((m) => {
+      const mo = { origin: m.origin as MarkupOrigin, status: m.status as MarkupStatus };
+      return {
         id: m.id,
         number: m.number,
         page: m.page,
@@ -123,12 +147,120 @@ export default async function ProjectFileViewPage({
         comment: m.comment,
         authorName: m.authorName,
         createdAt: m.createdAt.toISOString(),
+        origin: m.origin as MarkupOrigin,
         status: m.status as MarkupStatus,
+        answer: (m.answer as MarkupAnswer | null) ?? null,
         reply: m.reply,
         repliedByName: m.repliedByName,
         repliedAt: m.repliedAt?.toISOString() ?? null,
-        canEdit: writable && canEditMarkup(rev.status, { ...actor, isAuthor: m.authorId === user.id }),
-      })),
+        checkedByName: m.checkedByName,
+        checkedAt: m.checkedAt?.toISOString() ?? null,
+        checkNote: m.checkNote,
+        canEdit:
+          writable && isCurrentVersion && canEditMarkup(rev, { ...actor, isAuthor: m.authorId === user.id }, mo.origin),
+        canAnswer: writable && canAnswerMarkup(mo, rev, actor),
+        canRecheck: writable && canRecheckMarkup(mo, rev, currentCtx, actor),
+      };
+    });
+    // Back-check: pendências não resolvidas de versões anteriores do PDF desta
+    // revisão e das revisões anteriores do documento aparecem sobre a versão
+    // atual, na mesma posição, para responder e reconferir.
+    if (isCurrentVersion) {
+      const carriedRows = await prisma.documentMarkup.findMany({
+        where: {
+          organizationId: user.organizationId,
+          fileId: { not: file.id },
+          color: { in: ["RED", "BLUE"] },
+          status: { notIn: ["CLOSED", "DEVIATION"] },
+          revision: { documentId: rev.document.id },
+          OR: [{ revisionId: rev.id }, { revision: { sequence: { lt: rev.sequence } } }],
+        },
+        orderBy: [{ createdAt: "asc" }],
+        take: 300,
+        select: {
+          id: true,
+          number: true,
+          page: true,
+          kind: true,
+          color: true,
+          strokeWidth: true,
+          lineStyle: true,
+          geometry: true,
+          comment: true,
+          authorName: true,
+          createdAt: true,
+          origin: true,
+          status: true,
+          answer: true,
+          reply: true,
+          repliedByName: true,
+          repliedAt: true,
+          checkedByName: true,
+          checkedAt: true,
+          checkNote: true,
+          file: { select: { revisionRound: true } },
+          revision: {
+            select: { id: true, name: true, status: true, internalStage: true, specialistId: true, verifierId: true },
+          },
+        },
+      });
+      for (const m of carriedRows) {
+        const own = m.revision.id === rev.id ? rev : { ...m.revision, document: rev.document };
+        const ownActor = actorFor(user, own);
+        const mo = { origin: m.origin as MarkupOrigin, status: m.status as MarkupStatus };
+        items.push({
+          id: m.id,
+          number: m.number,
+          page: m.page,
+          kind: m.kind as MarkupKind,
+          color: m.color as MarkupColor,
+          strokeWidth: m.strokeWidth,
+          lineStyle: m.lineStyle as MarkupLineStyle,
+          points: ((m.geometry as { points?: Point[] })?.points ?? []) as Point[],
+          comment: m.comment,
+          authorName: m.authorName,
+          createdAt: m.createdAt.toISOString(),
+          origin: mo.origin,
+          status: mo.status,
+          answer: (m.answer as MarkupAnswer | null) ?? null,
+          reply: m.reply,
+          repliedByName: m.repliedByName,
+          repliedAt: m.repliedAt?.toISOString() ?? null,
+          checkedByName: m.checkedByName,
+          checkedAt: m.checkedAt?.toISOString() ?? null,
+          checkNote: m.checkNote,
+          canEdit: false,
+          canAnswer: writable && canAnswerMarkup(mo, own, ownActor),
+          canRecheck: writable && canRecheckMarkup(mo, own, currentCtx, ownActor),
+          carried: {
+            label:
+              m.revision.id === rev.id
+                ? `Versão ${(m.file?.revisionRound ?? 0) + 1} do PDF`
+                : `Revisão ${m.revision.name}`,
+          },
+        });
+      }
+    }
+
+    markup = {
+      revisionId: rev.id,
+      revisionName: rev.name,
+      canCreate,
+      origin,
+      note: canCreate
+        ? `Marcando como ${ORIGIN_LABEL[origin!].toLowerCase()}. Escolha uma ferramenta e desenhe na folha (formatação à esquerda). Vermelho e azul viram pendência; amarelo e verde são só indicação.`
+        : !isCurrentVersion
+          ? "Versão anterior do PDF: as marcações ficam como histórico. Marque sobre a versão atual."
+          : rev.status === "DRAFT" && !rev.internalStage
+            ? "As marcações começam na autorrevisão (ou, sem ciclo interno, quando a revisão for emitida para análise)."
+            : rev.status === "DRAFT" && rev.internalStage === "SELF_REVIEW"
+              ? "Em autorrevisão: marca o projetista do documento (ou o gerente)."
+              : rev.status === "DRAFT" && rev.internalStage === "VERIFICATION"
+                ? "Em verificação: marca o verificador designado (ou o gerente)."
+                : rev.status === "IN_REVIEW"
+                  ? "Em análise: só o analista da revisão ou o gerente marcam."
+                  : undefined,
+      items,
     };
   }
 

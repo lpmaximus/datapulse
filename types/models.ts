@@ -433,7 +433,11 @@ export type DocumentActionValue =
   | "DELEGATION_REQUESTED"
   | "DELEGATION_ACCEPTED"
   | "DELEGATION_DECLINED"
-  | "DELEGATION_CANCELLED";
+  | "DELEGATION_CANCELLED"
+  | "SELF_REVIEW_STARTED"
+  | "SENT_TO_VERIFICATION"
+  | "VERIFICATION_APPROVED"
+  | "VERIFICATION_REJECTED";
 export type SignalRequestStatusValue = "PENDING" | "ANSWERED" | "DISMISSED" | "EXPIRED";
 
 export interface UserTableRow {
@@ -555,7 +559,19 @@ export interface RevisionRow {
   /** PDF da emissão e PDFs comentados (só no detalhe do documento). */
   files?: RevisionFileRow[];
   /** Situação das marcações sobre o PDF (só no detalhe do documento). */
-  markups?: { status: string; color: string }[];
+  markups?: { status: string; color: string; origin?: string }[];
+  /** Ciclo interno (autorrevisão P1 → verificação P2), só no detalhe. */
+  internalReview?: boolean;
+  internalStage?: string | null;
+  internalRound?: number;
+  fileVersion?: number;
+  verifierId?: string | null;
+  verifierName?: string | null;
+  selfReviewedById?: string | null;
+  selfReviewedByName?: string | null;
+  selfReviewedAt?: Date | null;
+  selfReviewFileId?: string | null;
+  verifiedAt?: Date | null;
 }
 
 export interface RevisionFileRow {

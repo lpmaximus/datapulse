@@ -4,13 +4,17 @@ import { formatDate } from "@/lib/format";
 import type { RevisionRow } from "@/types/models";
 import { ExternalLink } from "lucide-react";
 import { RevisionFileControl, type RevisionFileInfo } from "@/components/revision-file-control";
+import type { MarkupSummary } from "@/lib/markups";
+import { STAGE_LABEL, type InternalStage } from "@/lib/revision-lifecycle";
 
 export interface FileState {
   file: RevisionFileInfo | null;
   canAttach: boolean;
   canRemove: boolean;
   /** Marcações sobre o PDF da emissão. */
-  markups?: { total: number; open: number; addressed: number; notAddressed: number; checked: number };
+  markups?: MarkupSummary;
+  /** Versão atual do PDF (1 = primeira); aparece quando houve versões na autorrevisão. */
+  version?: number;
 }
 
 /** Revisões do documento, da mais recente para a mais antiga. */
@@ -48,6 +52,11 @@ export function RevisionList({
                 </span>
               ) : null}
               <DocumentStatusChip status={r.status} inProduction={isInProduction(r)} />
+              {r.status === "DRAFT" && r.internalStage ? (
+                <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                  {STAGE_LABEL[r.internalStage as InternalStage].split(" — ")[0]}
+                </span>
+              ) : null}
               {r.analysisCode ? (
                 <span
                   title={r.analysisCode.name}
@@ -101,18 +110,21 @@ export function RevisionList({
                 canRemove={issueFiles[r.id].canRemove}
                 emptyLabel="sem PDF anexado"
               />
+              {(issueFiles[r.id].version ?? 1) > 1 ? (
+                <span className="text-[11px] text-ink-faint">versão {issueFiles[r.id].version} do PDF (as anteriores ficam guardadas)</span>
+              ) : null}
               {issueFiles[r.id].file && (issueFiles[r.id].markups?.total || issueFiles[r.id].markups?.checked) ? (
                 <a
                   href={`/projects/${projectId}/files/${issueFiles[r.id].file!.id}`}
                   className="mt-0.5 inline-block text-xs text-ink-soft hover:text-accent"
                 >
                   {issueFiles[r.id].markups!.total} pendência(s) ·{" "}
-                  <span className="text-red-700">{issueFiles[r.id].markups!.open} aberta(s)</span>
-                  {issueFiles[r.id].markups!.addressed ? (
-                    <span className="text-green-700"> · {issueFiles[r.id].markups!.addressed} atendida(s)</span>
+                  <span className="text-red-700">{issueFiles[r.id].markups!.open} com o projetista</span>
+                  {issueFiles[r.id].markups!.answered ? (
+                    <span className="text-sky-700"> · {issueFiles[r.id].markups!.answered} respondida(s)</span>
                   ) : null}
-                  {issueFiles[r.id].markups!.notAddressed ? (
-                    <span className="text-red-700"> · {issueFiles[r.id].markups!.notAddressed} não atendida(s)</span>
+                  {issueFiles[r.id].markups!.resolved ? (
+                    <span className="text-green-700"> · {issueFiles[r.id].markups!.resolved} encerrada(s)</span>
                   ) : null}
                   {issueFiles[r.id].markups!.checked ? (
                     <span className="text-ink-faint"> · {issueFiles[r.id].markups!.checked} indicação(ões)</span>

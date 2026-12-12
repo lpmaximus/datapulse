@@ -22,6 +22,10 @@ const DOT: Record<DocumentAction, string> = {
   DELEGATION_ACCEPTED: "bg-violet-600",
   DELEGATION_DECLINED: "bg-violet-300",
   DELEGATION_CANCELLED: "bg-ink-faint",
+  SELF_REVIEW_STARTED: "bg-amber-400",
+  SENT_TO_VERIFICATION: "bg-indigo-400",
+  VERIFICATION_APPROVED: "bg-indigo-600",
+  VERIFICATION_REJECTED: "bg-rose-500",
 };
 
 /**

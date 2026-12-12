@@ -247,7 +247,7 @@ function drawMarkup(page: PDFPage, font: PDFFont, bold: PDFFont, m: ExportMarkup
     }
   }
   if (m.number != null) {
-    const badgeColor = m.status === "ADDRESSED" ? hexToRgb("#16a34a") : color;
+    const badgeColor = m.status === "CLOSED" ? hexToRgb("#16a34a") : color;
     // Número proporcional à folha (A4 ≈ 7 pt, A1 ≈ 9 pt de raio).
     const { width, height } = page.getSize();
     drawBadge(page, bold, badgeAt, m.number, badgeColor, Math.max(7, Math.max(width, height) / 260));
@@ -298,11 +298,11 @@ async function appendIssueList(pdf: PDFDocument, font: PDFFont, bold: PDFFont, m
         { x: M, y, size: 8, font, color: soft },
       );
       y -= 12;
-      const open = issues.filter((m) => m.status === "OPEN").length;
-      const done = issues.filter((m) => m.status === "ADDRESSED").length;
-      const notDone = issues.filter((m) => m.status === "NOT_ADDRESSED").length;
+      const open = issues.filter((m) => m.status === "OPEN" || m.status === "IN_CORRECTION" || m.status === "REOPENED").length;
+      const done = issues.filter((m) => m.status === "CLOSED" || m.status === "DEVIATION").length;
+      const answered = issues.filter((m) => m.status === "ANSWERED" || m.status === "AWAITING_RECHECK").length;
       page.drawText(
-        safeText(font, `${issues.length} pendência(s): ${open} aberta(s), ${done} atendida(s), ${notDone} não atendida(s) · ${checks.length} indicação(ões) de conferência`),
+        safeText(font, `${issues.length} pendência(s): ${open} com o projetista, ${answered} respondida(s), ${done} encerrada(s) · ${checks.length} indicação(ões) de conferência`),
         { x: M, y, size: 8.5, font: bold, color: ink },
       );
       y -= 20;
@@ -341,7 +341,7 @@ async function appendIssueList(pdf: PDFDocument, font: PDFFont, bold: PDFFont, m
     }
     const color = hexToRgb(COLOR_INFO[m.color].hex);
     let x = M;
-    drawBadge(page, bold, [x + 9, y + 2], m.number ?? 0, m.status === "ADDRESSED" ? hexToRgb("#16a34a") : color);
+    drawBadge(page, bold, [x + 9, y + 2], m.number ?? 0, m.status === "CLOSED" ? hexToRgb("#16a34a") : color);
     x += cols[0].w;
     page.drawText(String(m.page), { x: x + 2, y, size, font, color: ink });
     x += cols[1].w;
@@ -350,7 +350,7 @@ async function appendIssueList(pdf: PDFDocument, font: PDFFont, bold: PDFFont, m
     comment.forEach((ln, i) => page.drawText(ln, { x: x + 2, y: y - i * lh, size, font, color: i === comment.length - 1 ? soft : ink }));
     x += cols[3].w;
     reply.forEach((ln, i) =>
-      page.drawText(ln, { x: x + 2, y: y - i * lh, size, font: i === 0 ? bold : font, color: i === 0 && m.status === "ADDRESSED" ? hexToRgb("#16a34a") : ink }),
+      page.drawText(ln, { x: x + 2, y: y - i * lh, size, font: i === 0 ? bold : font, color: i === 0 && m.status === "CLOSED" ? hexToRgb("#16a34a") : ink }),
     );
     y -= h;
     page.drawLine({ start: { x: M, y: y + lh * 0.6 }, end: { x: W - M, y: y + lh * 0.6 }, thickness: 0.4, color: line });

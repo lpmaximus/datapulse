@@ -18,10 +18,11 @@
  * Ajustes (mover, redimensionar a caixa, formatar) seguem canEditMarkup:
  * só antes do parecer, pelo autor ou gerente.
  *
- * Ciclo: o analista marca enquanto a revisão está em análise (e só ele, ou o
- * gerente, edita/remove a própria marcação até o parecer). Depois do parecer
- * as marcações travam e a projetista responde cada uma (Atendido / Não
- * atendido + texto).
+ * Ciclo de vida (12/12, claude/fluxo-documental-regras.md): marca o P1 na
+ * autorrevisão, o P2 na verificação e o cliente (analista) na análise; cada
+ * marcação guarda a origem. O projetista responde (em correção, implementada,
+ * não implementada); quem achou confere (encerra, reabre ou aceita desvio).
+ * Pendência vermelha/azul não resolvida trava a emissão (blockersFor*).
  */
 
 export type MarkupKind = "CLOUD" | "RECT" | "ARROW" | "TEXT" | "INK" | "CALLOUT";
@@ -53,7 +54,23 @@ export function dashArray(style: MarkupLineStyle | null | undefined, width: numb
       return undefined;
   }
 }
-export type MarkupStatus = "OPEN" | "ADDRESSED" | "NOT_ADDRESSED";
+/**
+ * Ciclo da pendência (fluxo de 12/12): Aberta → Em correção → Respondida →
+ * Aguardando reconferência → Encerrada; mais Reaberta e Aceito como desvio.
+ * Responder não encerra: quem encerra é quem confere.
+ */
+export type MarkupStatus =
+  | "OPEN"
+  | "IN_CORRECTION"
+  | "ANSWERED"
+  | "AWAITING_RECHECK"
+  | "CLOSED"
+  | "REOPENED"
+  | "DEVIATION";
+/** Quem achou: autorrevisão (P1), verificação (P2), cliente; IA depois. */
+export type MarkupOrigin = "SELF_REVIEW" | "VERIFICATION" | "CLIENT" | "AI";
+/** Resposta do projetista: implementada ou não (com justificativa). */
+export type MarkupAnswer = "IMPLEMENTED" | "NOT_IMPLEMENTED";
 export type Point = [number, number];
 
 export const MARKUP_KINDS: MarkupKind[] = ["CLOUD", "RECT", "ARROW", "TEXT", "CALLOUT", "INK"];
@@ -125,19 +142,51 @@ export const KIND_LABEL: Record<MarkupKind, string> = {
 
 export const STATUS_LABEL: Record<MarkupStatus, string> = {
   OPEN: "Aberta",
-  ADDRESSED: "Atendida",
-  NOT_ADDRESSED: "Não atendida",
+  IN_CORRECTION: "Em correção",
+  ANSWERED: "Respondida",
+  AWAITING_RECHECK: "Aguardando reconferência",
+  CLOSED: "Encerrada",
+  REOPENED: "Reaberta",
+  DEVIATION: "Aceito como desvio",
 };
 
-/** Cores de interface: resposta da projetista (texto do painel) e "atendida". */
+export const ORIGIN_LABEL: Record<MarkupOrigin, string> = {
+  SELF_REVIEW: "Autorrevisão",
+  VERIFICATION: "Verificação",
+  CLIENT: "Cliente",
+  AI: "IA",
+};
+
+export const ANSWER_LABEL: Record<MarkupAnswer, string> = {
+  IMPLEMENTED: "Implementada",
+  NOT_IMPLEMENTED: "Não implementada",
+};
+
+/** Ainda com o projetista: aberta, em correção ou reaberta. */
+export const WITH_ISSUER: MarkupStatus[] = ["OPEN", "IN_CORRECTION", "REOPENED"];
+/** Respondida, esperando quem confere. */
+export const WITH_CHECKER: MarkupStatus[] = ["ANSWERED", "AWAITING_RECHECK"];
+/** Resolvida: encerrada ou aceita como desvio (desvio libera a emissão — decisão provisória de 12/12). */
+export const RESOLVED: MarkupStatus[] = ["CLOSED", "DEVIATION"];
+
+export function isResolved(status: MarkupStatus): boolean {
+  return RESOLVED.includes(status);
+}
+
+/** Origens internas: não vão ao cliente. */
+export function isInternalOrigin(origin: MarkupOrigin): boolean {
+  return origin === "SELF_REVIEW" || origin === "VERIFICATION";
+}
+
+/** Cores de interface: resposta da projetista (texto do painel) e "resolvida". */
 export const UI_COLOR = {
   reply: "#334155",
   addressed: "#16a34a",
 } as const;
 
-/** Cor do número na folha: a da marcação, ou verde quando já atendida. */
+/** Cor do número na folha: a da marcação, ou verde quando já encerrada. */
 export function badgeColor(m: { color: MarkupColor; status: MarkupStatus }): string {
-  return m.status === "ADDRESSED" ? UI_COLOR.addressed : COLOR_INFO[m.color].hex;
+  return m.status === "CLOSED" ? UI_COLOR.addressed : COLOR_INFO[m.color].hex;
 }
 
 export const MAX_COMMENT = 2000;
@@ -145,36 +194,157 @@ export const MAX_INK_POINTS = 2000;
 /** Coordenada máxima aceita, em pontos (A0 tem 3370 pt; folga para formatos longos). */
 const MAX_COORD = 20_000;
 
-/** Revisão em que o parecer já saiu: marcações travadas, resposta liberada. */
+/** Revisão em que o parecer do cliente já saiu: o projetista responde as pendências do cliente. */
 const ANSWERABLE = ["COMMENTED", "REJECTED", "APPROVED", "SUPERSEDED"];
 
 export interface Actor {
   isManager: boolean;
   /** Analista da vez (designado, ou o responsável quando não há designado). */
   isAnalyst: boolean;
-  /** Projetista (responsável) do documento. */
+  /** Projetista (responsável) do documento — o P1. */
   isResponsible: boolean;
+  /** Verificador interno (P2) designado para a revisão. */
+  isVerifier?: boolean;
   isExecutive?: boolean;
 }
 
-export function canCreateMarkup(status: string, a: Actor): boolean {
-  return !a.isExecutive && status === "IN_REVIEW" && (a.isManager || a.isAnalyst);
+/** Situação da revisão que decide quem marca (status + etapa do ciclo interno). */
+export interface MarkupStage {
+  status: string;
+  /** null = em produção / sem ciclo interno; SELF_REVIEW, VERIFICATION, VERIFIED. */
+  internalStage?: string | null;
 }
 
-export function canEditMarkup(status: string, a: Actor & { isAuthor: boolean }): boolean {
-  return !a.isExecutive && status === "IN_REVIEW" && (a.isManager || a.isAuthor);
+/**
+ * Origem da marcação que este usuário pode fazer agora, ou null se não pode
+ * marcar. Autorrevisão: P1 (ou gerente). Verificação: P2 (ou gerente).
+ * Análise do cliente: analista da vez (ou gerente, registrando pelo cliente).
+ */
+export function markingOrigin(st: MarkupStage, a: Actor): MarkupOrigin | null {
+  if (a.isExecutive) return null;
+  if (st.status === "IN_REVIEW") return a.isManager || a.isAnalyst ? "CLIENT" : null;
+  if (st.status !== "DRAFT") return null;
+  if (st.internalStage === "SELF_REVIEW") return a.isManager || a.isResponsible ? "SELF_REVIEW" : null;
+  if (st.internalStage === "VERIFICATION") return a.isManager || a.isVerifier ? "VERIFICATION" : null;
+  return null;
 }
 
-export function canReplyMarkup(status: string, a: Actor): boolean {
-  return !a.isExecutive && ANSWERABLE.includes(status) && (a.isManager || a.isResponsible);
+export function canCreateMarkup(st: MarkupStage, a: Actor): boolean {
+  return markingOrigin(st, a) != null;
+}
+
+/** Ajustar/remover: o autor (ou gerente), enquanto a etapa em que marcou continua aberta. */
+export function canEditMarkup(st: MarkupStage, a: Actor & { isAuthor: boolean }, origin: MarkupOrigin): boolean {
+  return markingOrigin(st, a) === origin && (a.isManager || a.isAuthor);
+}
+
+/**
+ * O projetista (P1) ou o gerente responde a pendência: Em correção, ou
+ * Respondida (implementada / não implementada).
+ * - Autorrevisão e verificação: durante a autorrevisão da mesma revisão
+ *   (a verificação reprovada volta para ela).
+ * - Cliente: depois do parecer do cliente sobre aquela revisão.
+ */
+export function canAnswerMarkup(
+  m: { origin: MarkupOrigin; status: MarkupStatus },
+  st: MarkupStage,
+  a: Actor,
+): boolean {
+  if (a.isExecutive || !(a.isManager || a.isResponsible)) return false;
+  if (!(WITH_ISSUER.includes(m.status) || m.status === "ANSWERED")) return false;
+  if (m.origin === "CLIENT" || m.origin === "AI") return ANSWERABLE.includes(st.status);
+  return st.status === "DRAFT" && st.internalStage === "SELF_REVIEW";
+}
+
+/**
+ * Quem confere a pendência (encerra, reabre ou aceita como desvio):
+ * - Autorrevisão: o próprio P1 (ou gerente), durante a autorrevisão.
+ * - Verificação: o P2 (ou gerente), durante a verificação.
+ * - Cliente: o analista da revisão em análise (ou gerente), quando a revisão
+ *   seguinte está com o cliente; o gerente também a qualquer momento depois
+ *   de respondida (registro pelo cliente).
+ * `current` é a situação da revisão vigente do documento (para pendência do cliente).
+ */
+export function canRecheckMarkup(
+  m: { origin: MarkupOrigin; status: MarkupStatus },
+  own: MarkupStage,
+  current: MarkupStage & { isCurrentAnalyst?: boolean; sameRevision?: boolean },
+  a: Actor,
+): boolean {
+  if (a.isExecutive || isResolved(m.status)) return false;
+  if (m.origin === "SELF_REVIEW") {
+    return own.status === "DRAFT" && own.internalStage === "SELF_REVIEW" && (a.isManager || a.isResponsible);
+  }
+  if (m.origin === "VERIFICATION") {
+    return own.status === "DRAFT" && own.internalStage === "VERIFICATION" && (a.isManager || !!a.isVerifier);
+  }
+  // Cliente (ou IA): o gerente registra pelo cliente a qualquer momento; o
+  // analista, quando a revisão seguinte está com ele em análise.
+  if (a.isManager) return true;
+  return current.status === "IN_REVIEW" && !current.sameRevision && !!current.isCurrentAnalyst;
+}
+
+export type RecheckVerdict = "CLOSE" | "REOPEN" | "DEVIATION";
+
+export function parseVerdict(v: unknown): RecheckVerdict | null {
+  return v === "CLOSE" || v === "REOPEN" || v === "DEVIATION" ? v : null;
+}
+
+/** Novo status pela conferência. Encerrar/reabrir só o que foi respondido; desvio vale de qualquer situação aberta. */
+export function statusAfterRecheck(current: MarkupStatus, v: RecheckVerdict): MarkupStatus | null {
+  if (isResolved(current)) return null;
+  if (v === "DEVIATION") return "DEVIATION";
+  if (!WITH_CHECKER.includes(current)) return null;
+  return v === "CLOSE" ? "CLOSED" : "REOPENED";
+}
+
+export type AnswerChoice = "IN_CORRECTION" | MarkupAnswer;
+
+export function parseAnswer(v: unknown): AnswerChoice | null {
+  return v === "IN_CORRECTION" || v === "IMPLEMENTED" || v === "NOT_IMPLEMENTED" ? v : null;
 }
 
 export function parseKind(v: unknown): MarkupKind | null {
   return MARKUP_KINDS.includes(v as MarkupKind) ? (v as MarkupKind) : null;
 }
 
-export function parseReplyStatus(v: unknown): MarkupStatus | null {
-  return v === "ADDRESSED" || v === "NOT_ADDRESSED" || v === "OPEN" ? v : null;
+// ---------------------------------------------------------------------------
+// Travas de emissão (bloqueio automático por pendência)
+
+export interface BlockingInput {
+  color: MarkupColor;
+  status: MarkupStatus;
+  origin: MarkupOrigin;
+  revisionId: string;
+}
+
+/**
+ * Pendências que impedem o envio para a verificação (P1 → P2): qualquer
+ * pendência do documento ainda com o projetista (aberta, em correção,
+ * reaberta) e as da própria autorrevisão desta revisão que não foram
+ * encerradas pelo P1.
+ */
+export function blockersForVerification<T extends BlockingInput>(items: T[], revisionId: string): T[] {
+  return items.filter(
+    (m) =>
+      isIssueColor(m.color) &&
+      (WITH_ISSUER.includes(m.status) || (m.origin === "SELF_REVIEW" && m.revisionId === revisionId && !isResolved(m.status))),
+  );
+}
+
+/**
+ * Pendências que impedem a aprovação do revisor e o envio ao cliente:
+ * qualquer pendência ainda com o projetista e toda pendência interna desta
+ * revisão (autorrevisão e verificação) não resolvida. As do cliente já
+ * respondidas seguem para a reconferência do próprio cliente.
+ */
+export function blockersForRelease<T extends BlockingInput>(items: T[], revisionId: string): T[] {
+  return items.filter(
+    (m) =>
+      isIssueColor(m.color) &&
+      (WITH_ISSUER.includes(m.status) ||
+        (isInternalOrigin(m.origin) && m.revisionId === revisionId && !isResolved(m.status))),
+  );
 }
 
 const isCoord = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= MAX_COORD;
@@ -231,21 +401,31 @@ export function nextMarkupNumber(existing: (number | null)[]): number {
 export interface MarkupSummary {
   /** Pendências (vermelho/azul); indicações amarelas/verdes ficam fora. */
   total: number;
+  /** Com o projetista: aberta, em correção ou reaberta. */
   open: number;
-  addressed: number;
-  notAddressed: number;
+  /** Respondidas, esperando a reconferência. */
+  answered: number;
+  /** Encerradas ou aceitas como desvio. */
+  resolved: number;
   /** Indicações (amarelo = conferido, verde = correção confirmada). */
   checked: number;
+  /** Pendências por origem (onde os erros são achados). */
+  byOrigin: Record<MarkupOrigin, number>;
 }
 
-export function summarizeMarkups(items: { status: MarkupStatus; color?: MarkupColor }[]): MarkupSummary {
+export function summarizeMarkups(
+  items: { status: MarkupStatus; color?: MarkupColor; origin?: MarkupOrigin }[],
+): MarkupSummary {
   const issues = items.filter((m) => !m.color || isIssueColor(m.color));
+  const byOrigin: Record<MarkupOrigin, number> = { SELF_REVIEW: 0, VERIFICATION: 0, CLIENT: 0, AI: 0 };
+  for (const m of issues) byOrigin[m.origin ?? "CLIENT"]++;
   return {
     total: issues.length,
-    open: issues.filter((m) => m.status === "OPEN").length,
-    addressed: issues.filter((m) => m.status === "ADDRESSED").length,
-    notAddressed: issues.filter((m) => m.status === "NOT_ADDRESSED").length,
+    open: issues.filter((m) => WITH_ISSUER.includes(m.status)).length,
+    answered: issues.filter((m) => WITH_CHECKER.includes(m.status)).length,
+    resolved: issues.filter((m) => isResolved(m.status)).length,
     checked: items.length - issues.length,
+    byOrigin,
   };
 }
 

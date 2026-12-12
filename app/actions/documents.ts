@@ -36,8 +36,10 @@ import {
   applicableIssueTypes,
   FIRST_REVISION_NAME,
   phaseOfName,
+  readyForClient,
   suggestRevision,
 } from "@/lib/revision-lifecycle";
+import { blockersForRelease } from "@/lib/markups";
 
 function str(fd: FormData, key: string): string {
   return String(fd.get(key) ?? "").trim();
@@ -93,7 +95,7 @@ export async function createDocument(
   // de quem está criando antes de qualquer outra checagem.
   const project = await prisma.project.findFirst({
     where: { id: projectId, organizationId: user.organizationId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, internalReview: true },
   });
   if (!project) return { error: "Projeto não encontrado." };
   if (!isProjectWritable(project.status)) return { error: READONLY_MESSAGE };
@@ -182,6 +184,9 @@ export async function createDocument(
         create: {
           name: revisionName,
           milestoneId: packageId,
+          // Ciclo interno só para o que ainda vai ser emitido: documento
+          // cadastrado já num pacote foi entregue antes do cadastro.
+          internalReview: project.internalReview && !packageId,
           sequence: 0,
           status: "DRAFT",
           round: 0,
@@ -277,6 +282,8 @@ export async function submitRevision(
       sequence: true,
       productionProgress: true,
       name: true,
+      internalReview: true,
+      internalStage: true,
       document: {
         select: {
           id: true,
@@ -304,6 +311,19 @@ export async function submitRevision(
   const fromStatus = revision.status as DocumentStatus;
   if (!isActionAllowed(fromStatus, "SUBMITTED")) {
     return { error: "Esta revisão não pode ser emitida para análise agora." };
+  }
+  // Ciclo interno: só vai ao cliente a revisão verificada (parecer do revisor
+  // aprovado), sem pendência interna aberta.
+  if (!readyForClient({ status: revision.status, internalReview: revision.internalReview, internalStage: revision.internalStage })) {
+    return { error: "Conclua a autorrevisão e a verificação interna antes de enviar ao cliente." };
+  }
+  const docMarkups = await prisma.documentMarkup.findMany({
+    where: { revision: { documentId: revision.document.id } },
+    select: { color: true, status: true, origin: true, revisionId: true },
+  });
+  const releaseBlockers = revision.internalReview ? blockersForRelease(docMarkups, revision.id) : [];
+  if (releaseBlockers.length > 0) {
+    return { error: `Há ${releaseBlockers.length} pendência(s) não resolvida(s): a revisão não pode ir ao cliente.` };
   }
 
   // Revisão em produção (sem pacote) entra num pacote no envio: o pacote é a
@@ -474,6 +494,12 @@ export async function submitRevision(
       : []),
   ]);
 
+  // Pendências do cliente já respondidas voltam ao cliente para reconferência.
+  await prisma.documentMarkup.updateMany({
+    where: { revision: { documentId: revision.document.id }, origin: "CLIENT", status: "ANSWERED" },
+    data: { status: "AWAITING_RECHECK" },
+  });
+
   await recomputePackages([packageId]);
   await recalculateProjectDRI(revision.document.projectId);
 
@@ -634,7 +660,7 @@ export async function createRevision(
     select: {
       id: true,
       projectId: true,
-      project: { select: { status: true, organizationId: true } },
+      project: { select: { status: true, organizationId: true, internalReview: true } },
       revisions: {
         orderBy: { sequence: "desc" },
         take: 1,
@@ -728,6 +754,7 @@ export async function createRevision(
         documentId,
         name,
         milestoneId: packageId,
+        internalReview: document.project.internalReview && !packageId,
         sequence: (last?.sequence ?? -1) + 1,
         status: "DRAFT",
         round: 0,

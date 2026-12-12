@@ -41,6 +41,7 @@ model Organization {
   users         User[]
   clients       Client[]
   issueTypes    IssueType[]
+  checklistTemplates ChecklistTemplate[]
   sectors       Sector[]
   disciplines   Discipline[]
   companies     Empresa[]
@@ -92,6 +93,10 @@ model Project {
   osNumber    String?
   description String?
   status      ProjectStatus @default(ACTIVE)
+  /// Ciclo interno obrigatório nas revisões novas: autorrevisão do projetista
+  /// (P1) e verificação independente (P2, outra pessoa) antes do cliente.
+  /// Ligado por padrão; o gerente desliga por projeto (equipe de uma pessoa).
+  internalReview Boolean @default(true)
 
   /// Custo contratado/orçado do projeto.
   cost Decimal? @db.Decimal(18, 2)
@@ -741,6 +746,7 @@ model User {
   signalRequests   SignalRequest[]
   documentsOwned   Document[]      @relation("DocumentOwner")
   revisionsToAnalyze DocumentRevision[] @relation("RevisionSpecialist")
+  revisionsToVerify  DocumentRevision[] @relation("RevisionVerifier")
   delegationsSent     AnalysisDelegation[] @relation("DelegationFrom")
   delegationsReceived AnalysisDelegation[] @relation("DelegationTo")
   tasksAssigned      Milestone[]        @relation("TaskAssignee")
@@ -913,6 +919,32 @@ model DocumentRevision {
 
   status DocumentStatus @default(DRAFT)
 
+  /// Revisão nascida com o ciclo interno (autorrevisão P1 + verificação P2).
+  /// Falso no legado anterior ao fluxo de 12/12 e em projeto com o ciclo desligado.
+  internalReview Boolean        @default(false)
+  /// Etapa do ciclo interno enquanto a revisão está com a projetista (DRAFT):
+  /// nulo = em produção; SELF_REVIEW, VERIFICATION, VERIFIED (pronta para o cliente).
+  internalStage  InternalStage?
+  /// Quantas vezes foi à verificação (cada reprovação do revisor abre outra).
+  internalRound  Int            @default(0)
+  /// Versão atual do PDF da emissão (ProjectFile.revisionRound do ISSUE).
+  fileVersion    Int            @default(0)
+
+  /// Autorrevisão do P1: quem, quando, checklist marcado e arquivo (id da versão).
+  selfReviewedAt     DateTime?
+  selfReviewedById   String?
+  selfReviewedByName String?
+  selfReviewChecklist Json?
+  selfReviewFileId   String?
+
+  /// Verificador independente (P2), nunca o P1.
+  verifierId   String?
+  verifier     User?     @relation("RevisionVerifier", fields: [verifierId], references: [id], onDelete: SetNull)
+  verifierName String?
+  /// Parecer do revisor aprovado: quando e qual versão do PDF segue ao cliente.
+  verifiedAt     DateTime?
+  verifiedFileId String?
+
   /// Especialista designado para analisar esta revisão.
   specialistId String?
   specialist   User?   @relation("RevisionSpecialist", fields: [specialistId], references: [id], onDelete: SetNull)
@@ -974,6 +1006,7 @@ model DocumentRevision {
 
   @@unique([documentId, name])
   @@index([issueTypeId])
+  @@index([verifierId])
   @@index([milestoneId])
   @@index([documentId, sequence])
   @@index([status])
@@ -1057,6 +1090,22 @@ enum DocumentAction {
   DELEGATION_DECLINED
   /// ...ou retirada por quem pediu. Não muda status nem prazo da revisão.
   DELEGATION_CANCELLED
+  /// Ciclo interno (a revisão segue DRAFT, com a projetista):
+  /// P1 inicia a autorrevisão...
+  SELF_REVIEW_STARTED
+  /// ...conclui o checklist e envia ao verificador (P2)...
+  SENT_TO_VERIFICATION
+  /// ...parecer do revisor: aprova (pronta para o cliente)...
+  VERIFICATION_APPROVED
+  /// ...ou reprova (volta à autorrevisão).
+  VERIFICATION_REJECTED
+}
+
+/// Etapa do ciclo interno de uma revisão com a projetista.
+enum InternalStage {
+  SELF_REVIEW
+  VERIFICATION
+  VERIFIED
 }
 
 /**
@@ -1397,6 +1446,21 @@ enum AnalysisEffect {
  * Padrão do seed: APR (aprovado), REJ (rejeitado), COM (comentado),
  * CLD (cancelado).
  */
+/**
+ * Checklist da autorrevisão por tipo de documento (Document.type; "" = padrão
+ * para os tipos sem checklist próprio). Mantido pelo gerente em Cadastros.
+ */
+model ChecklistTemplate {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documentType   String       @default("")
+  items          String[]
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, documentType])
+}
+
 model AnalysisCode {
   id String @id @default(cuid())
 
@@ -1516,10 +1580,28 @@ enum MarkupLineStyle {
 
 /// Situação de uma marcação: aberta (analista), atendida ou não atendida
 /// (resposta da projetista).
+/// Ciclo da pendência (lib/markups.ts): responder não encerra; quem achou confere.
 enum MarkupStatus {
   OPEN
-  ADDRESSED
-  NOT_ADDRESSED
+  IN_CORRECTION
+  ANSWERED
+  AWAITING_RECHECK
+  CLOSED
+  REOPENED
+  DEVIATION
+}
+
+/// Onde a pendência foi achada.
+enum MarkupOrigin {
+  SELF_REVIEW
+  VERIFICATION
+  CLIENT
+  AI
+}
+
+enum MarkupAnswer {
+  IMPLEMENTED
+  NOT_IMPLEMENTED
 }
 
 /// Marcação sobre o PDF da emissão de uma revisão (nuvem, retângulo, seta,
@@ -1555,11 +1637,23 @@ model DocumentMarkup {
   authorId   String?
   authorName String
 
+  /// Quem achou: autorrevisão (P1), verificação (P2) ou cliente.
+  origin        MarkupOrigin @default(CLIENT)
+  /// Passagem do ciclo interno em que foi feita (DocumentRevision.internalRound).
+  internalRound Int          @default(0)
+
   status        MarkupStatus @default(OPEN)
+  answer        MarkupAnswer?
   reply         String?
   repliedById   String?
   repliedByName String?
   repliedAt     DateTime?
+
+  /// Conferência: encerrada, reaberta ou aceita como desvio (com justificativa).
+  checkedById   String?
+  checkedByName String?
+  checkedAt     DateTime?
+  checkNote     String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

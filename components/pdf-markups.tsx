@@ -4,11 +4,13 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import type { PageViewport } from "pdfjs-dist";
-import { createMarkup, deleteMarkup, replyMarkup, updateMarkup } from "@/app/actions/markups";
+import { answerMarkup, createMarkup, deleteMarkup, recheckMarkup, updateMarkup } from "@/app/actions/markups";
 import {
   COLOR_INFO,
+  ANSWER_LABEL,
   KIND_LABEL,
   LINE_STYLES,
+  ORIGIN_LABEL,
   MARKUP_COLORS,
   STATUS_LABEL,
   STROKE_OPTIONS,
@@ -25,7 +27,9 @@ import {
   translatePoints,
   type MarkupColor,
   type MarkupKind,
+  type MarkupAnswer,
   type MarkupLineStyle,
+  type MarkupOrigin,
   type MarkupStatus,
   type Point,
   type ResizeHandle,
@@ -44,12 +48,24 @@ export interface MarkupItem {
   comment: string;
   authorName: string;
   createdAt: string;
+  /** Onde foi achada: autorrevisão, verificação, cliente. */
+  origin: MarkupOrigin;
   status: MarkupStatus;
+  answer: MarkupAnswer | null;
   reply: string | null;
   repliedByName: string | null;
   repliedAt: string | null;
-  /** O usuário atual pode ajustar/remover (autor ou gerente, antes do parecer). */
+  checkedByName: string | null;
+  checkedAt: string | null;
+  checkNote: string | null;
+  /** O usuário atual pode ajustar/remover (autor ou gerente, com a etapa aberta). */
   canEdit: boolean;
+  /** Pode responder (projetista/gerente). */
+  canAnswer: boolean;
+  /** Pode conferir: encerrar, reabrir, aceitar como desvio (quem achou/gerente). */
+  canRecheck: boolean;
+  /** Pendência de versão ou revisão anterior, trazida para reconferência. */
+  carried?: { label: string } | null;
 }
 
 export interface MarkupConfig {
@@ -57,7 +73,8 @@ export interface MarkupConfig {
   revisionName: string;
   items: MarkupItem[];
   canCreate: boolean;
-  canReply: boolean;
+  /** Origem das marcações novas deste usuário agora (autorrevisão, verificação, cliente). */
+  origin?: MarkupOrigin | null;
   /** Frase curta para quem não pode marcar nem responder agora. */
   note?: string;
 }
@@ -410,7 +427,7 @@ export function MarkupOverlay({
             const { tip, rect } = calloutRect(viewport, pdfPts);
             const joint = nearestEdgeMid(rect, tip);
             return (
-              <g key={m.id}>
+              <g key={m.id} opacity={m.carried ? 0.55 : 1}>
                 <Arrow from={joint} to={tip} color={hex} width={w} lineStyle={m.lineStyle} />
                 <CalloutBox rect={rect} color={hex} width={w} lineStyle={m.lineStyle} scale={viewport.scale} text={m.comment} />
                 {/* área de clique: caixa inteira + linha da seta */}
@@ -452,7 +469,7 @@ export function MarkupOverlay({
           }
 
           return (
-            <g key={m.id}>
+            <g key={m.id} opacity={m.carried ? 0.55 : 1}>
               <Shape kind={m.kind} pts={scr} color={hex} width={w} lineStyle={m.lineStyle} />
               {m.kind === "TEXT" ? (
                 <foreignObject x={ax + 12} y={ay - 10} width={220} height={76} className="pointer-events-none">
@@ -671,17 +688,30 @@ export function FormatPanel({
   );
 }
 
+const STATUS_STYLE: Record<MarkupStatus, string> = {
+  OPEN: "bg-canvas text-ink-soft",
+  IN_CORRECTION: "bg-amber-50 text-amber-800",
+  ANSWERED: "bg-sky-50 text-sky-800",
+  AWAITING_RECHECK: "bg-sky-50 text-sky-800",
+  CLOSED: "bg-green-50 text-green-700",
+  REOPENED: "bg-red-50 text-red-700",
+  DEVIATION: "bg-violet-50 text-violet-700",
+};
+
 function StatusChip({ status }: { status: MarkupStatus }) {
+  return <span className={clsx("rounded px-1.5 py-0.5 text-[11px] font-medium", STATUS_STYLE[status])}>{STATUS_LABEL[status]}</span>;
+}
+
+function OriginChip({ origin }: { origin: MarkupOrigin }) {
   return (
     <span
       className={clsx(
-        "rounded px-1.5 py-0.5 text-[11px] font-medium",
-        status === "ADDRESSED" && "bg-green-50 text-green-700",
-        status === "NOT_ADDRESSED" && "bg-red-50 text-red-700",
-        status === "OPEN" && "bg-canvas text-ink-soft",
+        "rounded border px-1 py-px text-[10px]",
+        origin === "CLIENT" ? "border-line text-ink-soft" : "border-amber-200 bg-amber-50/60 text-amber-800",
       )}
+      title={origin === "CLIENT" ? "Achada pelo cliente" : "Interna: não vai ao cliente"}
     >
-      {STATUS_LABEL[status]}
+      {ORIGIN_LABEL[origin]}
     </span>
   );
 }
@@ -786,8 +816,15 @@ export function MarkupPanel({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [replying, setReplying] = useState<string | null>(null);
-  const summary = summarizeMarkups(config.items);
-  const issues = config.items.filter((m) => isIssueColor(m.color)).sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+  const [checking, setChecking] = useState<string | null>(null);
+  const summary = summarizeMarkups(config.items.filter((m) => !m.carried));
+  // Pendências desta folha primeiro; depois as trazidas de versões/revisões
+  // anteriores para reconferência (back-check).
+  const byNumber = (a: MarkupItem, b: MarkupItem) => (a.number ?? 0) - (b.number ?? 0);
+  const issues = [
+    ...config.items.filter((m) => isIssueColor(m.color) && !m.carried).sort(byNumber),
+    ...config.items.filter((m) => isIssueColor(m.color) && m.carried).sort(byNumber),
+  ];
   const checks = config.items
     .filter((m) => !isIssueColor(m.color))
     .sort((a, b) => a.page - b.page || a.createdAt.localeCompare(b.createdAt));
@@ -816,8 +853,8 @@ export function MarkupPanel({
       <div className="border-b border-line px-3 py-2">
         <p className="text-[13px] font-semibold text-ink">Marcações · revisão {config.revisionName}</p>
         <p className="text-xs text-ink-faint">
-          {summary.total} pendência(s) · {summary.open} aberta(s) · {summary.addressed} atendida(s)
-          {summary.notAddressed ? ` · ${summary.notAddressed} não atendida(s)` : ""}
+          {summary.total} pendência(s) · {summary.open} com o projetista · {summary.answered} respondida(s) ·{" "}
+          {summary.resolved} encerrada(s)
           {summary.checked ? ` · ${summary.checked} indicação(ões)` : ""}
         </p>
         {config.note ? <p className="mt-1 text-xs text-ink-soft">{config.note}</p> : null}
@@ -874,8 +911,13 @@ export function MarkupPanel({
             {config.canCreate ? "Nenhuma marcação. Escolha uma ferramenta acima e desenhe na folha." : "Nenhuma marcação."}
           </li>
         ) : null}
-        {issues.map((m) => (
+        {issues.map((m, i) => (
           <li key={m.id} id={`markup-${m.id}`} className={clsx("px-3 py-2.5", m.id === selectedId && "bg-accent-subtle")}>
+            {m.carried && !issues[i - 1]?.carried ? (
+              <p className="-mx-3 -mt-2.5 mb-2 border-b border-line bg-canvas px-3 py-1.5 text-[11px] font-medium text-ink-soft">
+                Para reconferir · pendências de versões ou revisões anteriores, na mesma posição da folha
+              </p>
+            ) : null}
             <button type="button" onClick={() => onSelect(m)} className="flex w-full items-center gap-2 text-left">
               <span
                 className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
@@ -886,6 +928,7 @@ export function MarkupPanel({
               <span className="text-xs text-ink-soft">
                 {KIND_LABEL[m.kind]} · pág. {m.page}
               </span>
+              <OriginChip origin={m.origin} />
               <span className="ml-auto">
                 <StatusChip status={m.status} />
               </span>
@@ -904,13 +947,14 @@ export function MarkupPanel({
               </p>
             )}
             <p className="mt-0.5 text-[11px] text-ink-faint">
+              {m.carried ? <span className="font-medium text-ink-soft">{m.carried.label} · </span> : null}
               {COLOR_INFO[m.color].meaning} · {m.authorName} · {fmt(m.createdAt)}
             </p>
 
-            {m.reply || m.status !== "OPEN" ? (
+            {m.reply || m.answer || m.status === "IN_CORRECTION" ? (
               <div
                 className="mt-1.5 border-l-2 pl-2"
-                style={{ borderColor: m.status === "ADDRESSED" ? UI_COLOR.addressed : UI_COLOR.reply }}
+                style={{ borderColor: m.status === "CLOSED" ? UI_COLOR.addressed : UI_COLOR.reply }}
               >
                 {m.reply ? (
                   <p className="whitespace-pre-wrap text-sm" style={{ color: UI_COLOR.reply }}>
@@ -918,9 +962,19 @@ export function MarkupPanel({
                   </p>
                 ) : null}
                 <p className="text-[11px] text-ink-faint">
-                  {STATUS_LABEL[m.status]}
+                  {m.answer ? ANSWER_LABEL[m.answer] : STATUS_LABEL[m.status]}
                   {m.repliedByName ? ` · ${m.repliedByName}` : ""}
                   {m.repliedAt ? ` · ${fmt(m.repliedAt)}` : ""}
+                </p>
+              </div>
+            ) : null}
+
+            {m.checkedByName && (m.status === "CLOSED" || m.status === "REOPENED" || m.status === "DEVIATION") ? (
+              <div className="mt-1 border-l-2 border-line pl-2">
+                {m.checkNote ? <p className="whitespace-pre-wrap text-sm text-ink-body">{m.checkNote}</p> : null}
+                <p className="text-[11px] text-ink-faint">
+                  {STATUS_LABEL[m.status]} · {m.checkedByName}
+                  {m.checkedAt ? ` · ${fmt(m.checkedAt)}` : ""}
                 </p>
               </div>
             ) : null}
@@ -932,23 +986,26 @@ export function MarkupPanel({
                   e.preventDefault();
                   const fd = new FormData(e.currentTarget);
                   fd.set("markupId", m.id);
-                  run(() => replyMarkup(fd), () => setReplying(null));
+                  run(() => answerMarkup(fd), () => setReplying(null));
                 }}
               >
-                <div className="flex gap-3 text-xs">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
                   <label className="flex items-center gap-1">
-                    <input type="radio" name="status" value="ADDRESSED" defaultChecked={m.status !== "NOT_ADDRESSED"} /> Atendida
+                    <input type="radio" name="answer" value="IN_CORRECTION" defaultChecked={m.status === "OPEN" || m.status === "REOPENED"} /> Em correção
                   </label>
                   <label className="flex items-center gap-1">
-                    <input type="radio" name="status" value="NOT_ADDRESSED" defaultChecked={m.status === "NOT_ADDRESSED"} /> Não
-                    atendida
+                    <input type="radio" name="answer" value="IMPLEMENTED" defaultChecked={m.status === "IN_CORRECTION" || m.answer === "IMPLEMENTED"} /> Implementada
+                  </label>
+                  <label className="flex items-center gap-1">
+                    <input type="radio" name="answer" value="NOT_IMPLEMENTED" defaultChecked={m.answer === "NOT_IMPLEMENTED"} /> Não
+                    implementada
                   </label>
                 </div>
                 <textarea
                   name="reply"
                   defaultValue={m.reply ?? ""}
                   rows={2}
-                  placeholder="Resposta (obrigatória se não atendida)"
+                  placeholder="Resposta (obrigatória se não implementada)"
                   className="w-full rounded border border-line px-2 py-1 text-sm"
                 />
                 <div className="flex gap-2">
@@ -962,7 +1019,55 @@ export function MarkupPanel({
               </form>
             ) : null}
 
-            <div className="mt-1 flex gap-3">
+            {checking === m.id ? (
+              <form
+                className="mt-1.5 space-y-1.5 rounded border border-line p-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const fd = new FormData(e.currentTarget);
+                  fd.set("markupId", m.id);
+                  run(() => recheckMarkup(fd), () => setChecking(null));
+                }}
+              >
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                  {m.status === "ANSWERED" || m.status === "AWAITING_RECHECK" ? (
+                    <>
+                      <label className="flex items-center gap-1">
+                        <input type="radio" name="verdict" value="CLOSE" defaultChecked /> Correção confirmada (encerrar)
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <input type="radio" name="verdict" value="REOPEN" /> Reabrir
+                      </label>
+                    </>
+                  ) : null}
+                  <label className="flex items-center gap-1">
+                    <input
+                      type="radio"
+                      name="verdict"
+                      value="DEVIATION"
+                      defaultChecked={!(m.status === "ANSWERED" || m.status === "AWAITING_RECHECK")}
+                    />{" "}
+                    Aceitar como desvio
+                  </label>
+                </div>
+                <textarea
+                  name="note"
+                  rows={2}
+                  placeholder="Observação (obrigatória para reabrir ou aceitar como desvio)"
+                  className="w-full rounded border border-line px-2 py-1 text-sm"
+                />
+                <div className="flex gap-2">
+                  <button type="submit" disabled={pending} className="rounded bg-accent px-2.5 py-0.5 text-xs text-white">
+                    Registrar conferência
+                  </button>
+                  <button type="button" onClick={() => setChecking(null)} className="text-xs text-ink-soft">
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            <div className="mt-1 flex flex-wrap gap-3">
               {m.canEdit && editing !== m.id ? (
                 <>
                   <button type="button" onClick={() => setEditing(m.id)} className="text-[11px] text-accent hover:underline">
@@ -973,9 +1078,14 @@ export function MarkupPanel({
                   </button>
                 </>
               ) : null}
-              {config.canReply && replying !== m.id ? (
+              {m.canAnswer && replying !== m.id ? (
                 <button type="button" onClick={() => setReplying(m.id)} className="text-[11px] text-accent hover:underline">
-                  {m.status === "OPEN" ? "Responder" : "Alterar resposta"}
+                  {m.status === "ANSWERED" ? "Alterar resposta" : "Responder"}
+                </button>
+              ) : null}
+              {m.canRecheck && checking !== m.id ? (
+                <button type="button" onClick={() => setChecking(m.id)} className="text-[11px] text-accent hover:underline">
+                  Conferir
                 </button>
               ) : null}
             </div>
