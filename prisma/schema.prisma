@@ -960,6 +960,8 @@ model DocumentRevision {
   issueDateChanges IssueDateChange[]
   /// PDF da emissão e PDFs comentados (ver ProjectFile.revisionRole).
   files ProjectFile[]
+  /// Marcações feitas no visualizador sobre o PDF da emissão.
+  markups DocumentMarkup[]
 
   @@unique([documentId, name])
   @@index([milestoneId])
@@ -1422,6 +1424,7 @@ model ProjectFile {
   revisionRole  RevisionFileRole?
   /// Passagem (DocumentRevision.round) do PDF comentado; 0 no PDF da emissão.
   revisionRound Int?
+  markups       DocumentMarkup[]
 
   @@unique([revisionId, revisionRole, revisionRound])
   @@index([organizationId])
@@ -1432,6 +1435,64 @@ model ProjectFile {
 enum RevisionFileRole {
   ISSUE
   COMMENTED
+}
+
+enum MarkupKind {
+  CLOUD
+  RECT
+  ARROW
+  TEXT
+  INK
+}
+
+/// Situação de uma marcação: aberta (analista), atendida ou não atendida
+/// (resposta da projetista).
+enum MarkupStatus {
+  OPEN
+  ADDRESSED
+  NOT_ADDRESSED
+}
+
+/// Marcação sobre o PDF da emissão de uma revisão (nuvem, retângulo, seta,
+/// texto, caneta). A marcação é dado, não um PDF novo: geometria em pontos do
+/// PDF (independente de zoom e rotação), comentário, autor e a resposta da
+/// projetista. Regras em lib/markups.ts.
+model DocumentMarkup {
+  id             String @id @default(cuid())
+  organizationId String
+
+  revisionId String
+  revision   DocumentRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  /// PDF da emissão sobre o qual foi desenhada (a marcação vale para aquele arquivo).
+  fileId     String
+  file       ProjectFile      @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  /// Passagem (DocumentRevision.round) em que foi feita.
+  round      Int
+
+  /// Número sequencial na revisão (1, 2, 3...), mostrado na folha e na lista.
+  number   Int
+  /// Página do PDF, a partir de 1.
+  page     Int
+  kind     MarkupKind
+  /// { points: [[x, y], ...] } em pontos do PDF.
+  geometry Json
+  comment  String
+
+  authorId   String?
+  authorName String
+
+  status        MarkupStatus @default(OPEN)
+  reply         String?
+  repliedById   String?
+  repliedByName String?
+  repliedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([revisionId, number])
+  @@index([organizationId])
+  @@index([fileId, page])
 }
 
 enum TimeCategory {

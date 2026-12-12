@@ -551,6 +551,8 @@ export interface RevisionRow {
   progressUpdatedAt?: Date | null;
   /** PDF da emissão e PDFs comentados (só no detalhe do documento). */
   files?: RevisionFileRow[];
+  /** Situação das marcações sobre o PDF (só no detalhe do documento). */
+  markups?: { status: string }[];
 }
 
 export interface RevisionFileRow {

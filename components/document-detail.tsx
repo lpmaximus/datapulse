@@ -48,6 +48,7 @@ import { reviewDueDate } from "@/lib/business-days";
 import { currentAnalystId } from "@/lib/delegation";
 import { canAttachRevisionFile, canRemoveRevisionFile, type RevisionFileRole } from "@/lib/revision-files";
 import { RevisionFileControl } from "@/components/revision-file-control";
+import { summarizeMarkups, type MarkupStatus } from "@/lib/markups";
 import type { FileState } from "@/components/revision-list";
 import {
   RequestDelegationForm,
@@ -86,6 +87,7 @@ const REVISION_SELECT = {
     where: { revisionRole: { not: null } },
     select: { id: true, fileName: true, sizeBytes: true, revisionRole: true, revisionRound: true },
   },
+  markups: { select: { status: true } },
 } as const;
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -362,8 +364,12 @@ export async function DocumentDetail({
     };
   };
   const issueFiles: Record<string, FileState> = Object.fromEntries(
-    doc.revisions.map((r) => [r.id, fileState(r, "ISSUE", 0)]),
+    doc.revisions.map((r) => [
+      r.id,
+      { ...fileState(r, "ISSUE", 0), markups: summarizeMarkups((r.markups ?? []) as { status: MarkupStatus }[]) },
+    ]),
   );
+  const currentIssue = current ? issueFiles[current.id]?.file ?? null : null;
   // Comentado na tabela de passagens: anexar depois do parecer (esqueceu),
   // só na última passagem da revisão; durante a análise fica no "Registrar parecer".
   const commentedFiles: Record<string, FileState> = {};
@@ -507,6 +513,17 @@ export async function DocumentDetail({
                 Registrar parecer
               </SectionTitle>
               <Card className="space-y-4">
+                {currentIssue ? (
+                  <a
+                    href={`/projects/${doc.project.id}/files/${currentIssue.id}`}
+                    className="flex items-center justify-between rounded-md border border-red-200 bg-red-50/50 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+                  >
+                    Marcar no PDF da revisão
+                    <span className="text-xs font-normal text-red-600">
+                      {issueFiles[current.id].markups?.total ?? 0} marcação(ões)
+                    </span>
+                  </a>
+                ) : null}
                 {currentCommented ? (
                   <div className="rounded-md border border-line bg-canvas px-3 py-2">
                     <p className="mb-1 text-xs font-medium text-ink-soft">PDF comentado (opcional)</p>

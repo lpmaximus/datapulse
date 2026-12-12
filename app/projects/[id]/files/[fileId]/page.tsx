@@ -6,7 +6,11 @@ import { requireUser } from "@/lib/authz";
 import { projectVisibility } from "@/lib/visibility";
 import { baseContentType, formatBytes } from "@/lib/files";
 import { formatDate } from "@/lib/format";
+import { isProjectWritable } from "@/lib/tasks";
 import { PdfViewer } from "@/components/pdf-viewer";
+import type { MarkupConfig } from "@/components/pdf-markups";
+import { actorFor } from "@/lib/server/markups";
+import { canCreateMarkup, canEditMarkup, canReplyMarkup, type MarkupKind, type MarkupStatus, type Point } from "@/lib/markups";
 
 export const dynamic = "force-dynamic";
 
@@ -37,12 +41,90 @@ export default async function ProjectFileViewPage({
       sha256: true,
       createdAt: true,
       project: { select: { id: true, name: true } },
-      revision: { select: { name: true, document: { select: { id: true, number: true, name: true } } } },
+      revisionRole: true,
+      revision: {
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          round: true,
+          specialistId: true,
+          document: {
+            select: {
+              id: true,
+              number: true,
+              name: true,
+              responsibleId: true,
+              projectId: true,
+              project: { select: { status: true } },
+            },
+          },
+        },
+      },
     },
   });
   if (!file) notFound();
 
   const isPdf = baseContentType(file.contentType) === "application/pdf";
+
+  // Marcações: só sobre o PDF da emissão de uma revisão.
+  let markup: MarkupConfig | undefined;
+  if (isPdf && file.revision && file.revisionRole === "ISSUE") {
+    const rev = file.revision;
+    const writable = isProjectWritable(rev.document.project.status);
+    const actor = actorFor(user, rev);
+    const rows = await prisma.documentMarkup.findMany({
+      where: { fileId: file.id, organizationId: user.organizationId },
+      orderBy: { number: "asc" },
+      select: {
+        id: true,
+        number: true,
+        page: true,
+        kind: true,
+        geometry: true,
+        comment: true,
+        authorId: true,
+        authorName: true,
+        createdAt: true,
+        status: true,
+        reply: true,
+        repliedByName: true,
+        repliedAt: true,
+      },
+    });
+    const canCreate = writable && canCreateMarkup(rev.status, actor);
+    const canReply = writable && canReplyMarkup(rev.status, actor) && rows.length > 0;
+    markup = {
+      revisionId: rev.id,
+      revisionName: rev.name,
+      canCreate,
+      canReply,
+      note: canCreate
+        ? "Escolha uma ferramenta, desenhe na folha e escreva o comentário."
+        : canReply
+          ? "Responda cada marcação: Atendida ou Não atendida."
+          : rev.status === "DRAFT"
+            ? "As marcações começam quando a revisão for emitida para análise."
+            : rev.status === "IN_REVIEW"
+              ? "Em análise: só o analista da revisão ou o gerente marcam."
+              : undefined,
+      items: rows.map((m) => ({
+        id: m.id,
+        number: m.number,
+        page: m.page,
+        kind: m.kind as MarkupKind,
+        points: ((m.geometry as { points?: Point[] })?.points ?? []) as Point[],
+        comment: m.comment,
+        authorName: m.authorName,
+        createdAt: m.createdAt.toISOString(),
+        status: m.status as MarkupStatus,
+        reply: m.reply,
+        repliedByName: m.repliedByName,
+        repliedAt: m.repliedAt?.toISOString() ?? null,
+        canEdit: writable && canEditMarkup(rev.status, { ...actor, isAuthor: m.authorId === user.id }),
+      })),
+    };
+  }
 
   return (
     <div className="space-y-3">
@@ -75,7 +157,12 @@ export default async function ProjectFileViewPage({
       </div>
 
       {isPdf ? (
-        <PdfViewer url={`/api/files/${file.id}`} downloadUrl={`/api/files/${file.id}?download=1`} fileName={file.fileName} />
+        <PdfViewer
+          url={`/api/files/${file.id}`}
+          downloadUrl={`/api/files/${file.id}?download=1`}
+          fileName={file.fileName}
+          markup={markup}
+        />
       ) : (
         <p className="rounded-md border border-line bg-surface px-4 py-3 text-sm text-ink-soft">
           A visualização no sistema está disponível só para PDF.{" "}
