@@ -168,6 +168,7 @@ export default async function ProjectFileViewPage({
           downloadUrl={`/api/files/${file.id}?download=1`}
           fileName={file.fileName}
           markup={markup}
+          exportUrl={markup ? `/api/files/${file.id}/export` : undefined}
         />
       ) : (
         <p className="rounded-md border border-line bg-surface px-4 py-3 text-sm text-ink-soft">

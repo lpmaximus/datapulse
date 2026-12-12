@@ -77,12 +77,15 @@ export function PdfViewer({
   downloadUrl,
   fileName,
   markup,
+  exportUrl,
 }: {
   url: string;
   downloadUrl: string;
   fileName: string;
   /** Marcações (só para o PDF da emissão de uma revisão). */
   markup?: MarkupConfig;
+  /** Download com as marcações desenhadas (+ lista de pendências). */
+  exportUrl?: string;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const baseCanvas = useRef<HTMLCanvasElement>(null);
@@ -458,9 +461,31 @@ export function PdfViewer({
 
         <span className="ml-auto flex items-center gap-2 text-xs text-ink-faint">
           {format ? <span>Folha {format}</span> : null}
-          <a href={downloadUrl} className={btn} title={`Baixar ${fileName}`}>
-            <Download size={15} /> <span className="hidden sm:inline">Baixar</span>
-          </a>
+          {exportUrl ? (
+            <details className="relative">
+              <summary className={`${btn} list-none`} title="Baixar o PDF">
+                <Download size={15} /> <span className="hidden sm:inline">Baixar</span>
+              </summary>
+              <div className="absolute right-0 z-20 mt-1 w-72 rounded-md border border-line bg-surface p-1 text-[13px] shadow-lg">
+                <a href={`${exportUrl}`} className="block rounded px-3 py-2 text-ink hover:bg-canvas">
+                  <span className="font-medium">Com marcações e lista de pendências</span>
+                  <span className="block text-xs text-ink-faint">Folhas marcadas + lista de ISSUES no final</span>
+                </a>
+                <a href={`${exportUrl}?lista=0`} className="block rounded px-3 py-2 text-ink hover:bg-canvas">
+                  <span className="font-medium">Só as folhas com marcações</span>
+                  <span className="block text-xs text-ink-faint">Sem a lista de pendências</span>
+                </a>
+                <a href={downloadUrl} className="block rounded px-3 py-2 text-ink hover:bg-canvas">
+                  <span className="font-medium">Original, sem marcações</span>
+                  <span className="block text-xs text-ink-faint">{fileName}</span>
+                </a>
+              </div>
+            </details>
+          ) : (
+            <a href={downloadUrl} className={btn} title={`Baixar ${fileName}`}>
+              <Download size={15} /> <span className="hidden sm:inline">Baixar</span>
+            </a>
+          )}
         </span>
       </div>
 
