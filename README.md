@@ -21,6 +21,20 @@ npm run dev
 > **Importante:** `npx prisma generate` precisa baixar os engines do Prisma na
 > primeira execução. O `npm install` já faz isso via `postinstall`.
 
+### Migrações em produção (automáticas desde 12/2026)
+
+O build (`npm run build` → `scripts/build.mjs`) aplica as migrações pendentes
+**só no deploy de produção da Vercel** (`VERCEL_ENV=production`), com
+`prisma migrate deploy`. Antes, `scripts/migration-guard.mjs` lê
+`_prisma_migrations` e recusa se houver migração com falha ou uma pendente mais
+antiga que a última aplicada (histórico divergente). Recusa ou erro = build
+falha e a versão anterior continua no ar. Preview e build local nunca migram.
+
+Para mudar o banco: crie a migração (`npx prisma migrate dev --name ...` contra
+um branch de desenvolvimento), faça commit e mescle na `main`. Migração deve
+ser aditiva (coluna nova anulável, tabela nova); renomear ou apagar coluna exige
+duas etapas (código novo primeiro, remoção depois).
+
 ### Deploy na Vercel
 
 1. Push do repositório e import na Vercel.
