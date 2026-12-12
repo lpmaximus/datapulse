@@ -2,9 +2,15 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Download,
+  Hand,
+  Pencil,
+  Square,
+  Type,
   Maximize,
   MoveHorizontal,
   RotateCw,
@@ -12,6 +18,8 @@ import {
   ZoomOut,
 } from "lucide-react";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
+import { MarkupOverlay, MarkupPanel, type Draft, type MarkupConfig, type MarkupItem } from "@/components/pdf-markups";
+import type { MarkupKind } from "@/lib/markups";
 import {
   baseRenderScale,
   clampPage,
@@ -42,7 +50,26 @@ const PAD = 16;
  * rolagem para. Arraste com o mouse move a folha; Ctrl + roda (ou pinça no
  * trackpad) dá zoom ancorado no cursor.
  */
-export function PdfViewer({ url, downloadUrl, fileName }: { url: string; downloadUrl: string; fileName: string }) {
+const TOOLS: { kind: MarkupKind; label: string; icon: React.ReactNode }[] = [
+  { kind: "CLOUD", label: "Nuvem", icon: <Cloud size={15} /> },
+  { kind: "RECT", label: "Retângulo", icon: <Square size={14} /> },
+  { kind: "ARROW", label: "Seta", icon: <ArrowUpRight size={15} /> },
+  { kind: "TEXT", label: "Texto", icon: <Type size={15} /> },
+  { kind: "INK", label: "Caneta", icon: <Pencil size={14} /> },
+];
+
+export function PdfViewer({
+  url,
+  downloadUrl,
+  fileName,
+  markup,
+}: {
+  url: string;
+  downloadUrl: string;
+  fileName: string;
+  /** Marcações (só para o PDF da emissão de uma revisão). */
+  markup?: MarkupConfig;
+}) {
   const scroller = useRef<HTMLDivElement>(null);
   const baseCanvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
@@ -63,6 +90,10 @@ export function PdfViewer({ url, downloadUrl, fileName }: { url: string; downloa
   const [loading, setLoading] = useState(true);
   const [detailTick, setDetailTick] = useState(0);
   const [capped, setCapped] = useState(false);
+  const [tool, setTool] = useState<MarkupKind | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const focusOn = useRef<MarkupItem | null>(null);
 
   // Tamanho da página em pontos, já com a rotação aplicada.
   const pageSize: Size | null = page
@@ -258,6 +289,12 @@ export function PdfViewer({ url, downloadUrl, fileName }: { url: string; downloa
 
   function onKey(e: React.KeyboardEvent) {
     if (e.target instanceof HTMLInputElement) return;
+    if (e.key === "Escape" && (draft || tool)) {
+      if (draft) setDraft(null);
+      else setTool(null);
+      e.preventDefault();
+      return;
+    }
     if (e.key === "+" || e.key === "=") changeZoom(stepZoom(zoom, 1));
     else if (e.key === "-") changeZoom(stepZoom(zoom, -1));
     else if (e.key === "0") setFit("page");
@@ -266,6 +303,37 @@ export function PdfViewer({ url, downloadUrl, fileName }: { url: string; downloa
     else return;
     e.preventDefault();
   }
+
+  const viewport = page ? page.getViewport({ scale: zoom, rotation: (page.rotate + rotation) % 360 }) : null;
+
+  // Levar a folha até a marcação escolhida na lista (depois de trocar de página).
+  useEffect(() => {
+    const m = focusOn.current;
+    const el = scroller.current;
+    if (!m || !el || !page || m.page !== pageNum) return;
+    focusOn.current = null;
+    scrollToMarkup(m);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, pageNum, zoom]);
+
+  const scrollToMarkup = (m: MarkupItem) => {
+    const el = scroller.current;
+    if (!el || !page) return;
+    const vp = page.getViewport({ scale: zoom, rotation: (page.rotate + rotation) % 360 });
+    const [x, y] = vp.convertToViewportPoint(m.points[0][0], m.points[0][1]);
+    el.scrollTo({ left: offset.left + x - el.clientWidth / 2, top: offset.top + y - el.clientHeight / 2, behavior: "smooth" });
+  };
+
+  const selectFromList = (m: MarkupItem) => {
+    setSelectedId(m.id);
+    if (m.page !== pageNum) {
+      // Troca a página; o efeito acima rola até a marcação quando ela carregar.
+      focusOn.current = m;
+      setPageNum(m.page);
+    } else {
+      scrollToMarkup(m);
+    }
+  };
 
   const format = pageSize ? sheetFormat(pageSize) : null;
   const btn =
@@ -317,6 +385,33 @@ export function PdfViewer({ url, downloadUrl, fileName }: { url: string; downloa
           <RotateCw size={15} />
         </button>
 
+        {markup?.canCreate ? (
+          <>
+            <span className="mx-1 h-5 w-px bg-line" />
+            <button
+              type="button"
+              className={`${btn} ${tool === null ? "bg-canvas text-ink" : ""}`}
+              onClick={() => setTool(null)}
+              aria-pressed={tool === null}
+              title="Mover a folha"
+            >
+              <Hand size={15} />
+            </button>
+            {TOOLS.map((t) => (
+              <button
+                key={t.kind}
+                type="button"
+                className={`${btn} ${tool === t.kind ? "bg-red-50 text-red-700" : ""}`}
+                onClick={() => setTool(tool === t.kind ? null : t.kind)}
+                aria-pressed={tool === t.kind}
+                title={`${t.label} — desenhe na folha (Esc cancela)`}
+              >
+                {t.icon} <span className="hidden xl:inline">{t.label}</span>
+              </button>
+            ))}
+          </>
+        ) : null}
+
         <span className="ml-auto flex items-center gap-2 text-xs text-ink-faint">
           {format ? <span>Folha {format}</span> : null}
           <a href={downloadUrl} className={btn} title={`Baixar ${fileName}`}>
@@ -325,6 +420,7 @@ export function PdfViewer({ url, downloadUrl, fileName }: { url: string; downloa
         </span>
       </div>
 
+      <div className="flex flex-col lg:flex-row">
       <div
         ref={scroller}
         tabIndex={0}
@@ -348,7 +444,7 @@ export function PdfViewer({ url, downloadUrl, fileName }: { url: string; downloa
         }}
         onPointerUp={() => (drag.current = null)}
         onPointerCancel={() => (drag.current = null)}
-        className="relative h-[calc(100vh-13rem)] min-h-[420px] cursor-grab select-none overflow-auto bg-sunken outline-none active:cursor-grabbing"
+        className="relative h-[calc(100vh-13rem)] min-h-[420px] flex-1 cursor-grab select-none overflow-auto bg-sunken outline-none active:cursor-grabbing"
         aria-label={`Visualização de ${fileName}`}
       >
         {error ? (
@@ -373,6 +469,22 @@ export function PdfViewer({ url, downloadUrl, fileName }: { url: string; downloa
             >
               <canvas ref={baseCanvas} className="absolute inset-0 h-full w-full" />
               <canvas ref={detailCanvas} className="absolute" style={{ display: "none" }} />
+              {markup && viewport ? (
+                <MarkupOverlay
+                  viewport={viewport}
+                  page={pageNum}
+                  items={markup.items}
+                  tool={markup.canCreate ? tool : null}
+                  draft={draft}
+                  selectedId={selectedId}
+                  onDraftChange={setDraft}
+                  onDraftDone={setDraft}
+                  onSelect={(id) => {
+                    setSelectedId(id);
+                    document.getElementById(`markup-${id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                  }}
+                />
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -381,6 +493,19 @@ export function PdfViewer({ url, downloadUrl, fileName }: { url: string; downloa
             Carregando…
           </p>
         ) : null}
+      </div>
+      {markup ? (
+        <aside className="max-h-96 border-t border-line lg:h-[calc(100vh-13rem)] lg:max-h-none lg:min-h-[420px] lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0">
+          <MarkupPanel
+            config={markup}
+            draft={draft}
+            selectedId={selectedId}
+            onCancelDraft={() => setDraft(null)}
+            onSaved={() => setDraft(null)}
+            onSelect={selectFromList}
+          />
+        </aside>
+      ) : null}
       </div>
     </div>
   );

@@ -100,6 +100,42 @@ async function seedOrg(tag: "A" | "B", suffix = "") {
       sha256: sha(tag),
     },
   });
+  // PDF da emissão de uma revisão em análise, com uma marcação (fecha o
+  // ataque às ações de PDF por revisão e de marcação).
+  const reviewRevision = await prisma.documentRevision.create({
+    data: { documentId: document.id, name: "R01", sequence: 1, status: "IN_REVIEW", round: 1, specialistId: specialist.id },
+  });
+  const issueFile = await prisma.projectFile.create({
+    data: {
+      organizationId: org.id,
+      projectId: project.id,
+      title: `DOC-${tag}-001 R01`,
+      kind: "PDF da revisão",
+      pathname: `projetos/${project.id}/rev-${reviewRevision.id}-emissao-doc.pdf`,
+      fileName: "doc.pdf",
+      contentType: "application/pdf",
+      sizeBytes: 10,
+      sha256: sha(`${tag}-issue`),
+      revisionId: reviewRevision.id,
+      revisionRole: "ISSUE",
+      revisionRound: 0,
+    },
+  });
+  const markup = await prisma.documentMarkup.create({
+    data: {
+      organizationId: org.id,
+      revisionId: reviewRevision.id,
+      fileId: issueFile.id,
+      round: 1,
+      number: 1,
+      page: 1,
+      kind: "RECT",
+      geometry: { points: [[10, 10], [100, 100]] },
+      comment: `Marcação ${tag}`,
+      authorId: user.id,
+      authorName: user.name,
+    },
+  });
   const token = randomBytes(24).toString("base64url");
   await prisma.session.create({
     data: {
@@ -111,7 +147,7 @@ async function seedOrg(tag: "A" | "B", suffix = "") {
   });
   return {
     org, user, specialist, client, discipline, project, milestone, document, revision,
-    meeting, request, measurement, measurementItem, file, token,
+    meeting, request, measurement, measurementItem, file, reviewRevision, issueFile, markup, token,
   };
 }
 
@@ -295,6 +331,7 @@ const ID_KEYS = (o: Org): Record<string, string> => ({
   meetingId: o.meeting.id, requestId: o.request.id,
   measurementId: o.measurement.id, itemId: o.measurementItem.id, measurementItemId: o.measurementItem.id,
   fileId: o.file.id,
+  markupId: o.markup.id,
 });
 
 const FILLER: Record<string, string> = {
@@ -311,6 +348,9 @@ function formFor(target: Org, id: string): FormData {
   for (const [k, v] of Object.entries(ID_KEYS(target))) fd.set(k, v);
   fd.set("id", id);
   fd.set("pathname", `projetos/${target.project.id}/invasor.pdf`);
+  if (id === target.reviewRevision.id) fd.set("revisionId", id);
+  fd.set("geometry", JSON.stringify({ points: [[20, 20], [200, 200]] }));
+  fd.set("page", "1");
   fd.set("ids", id);
   return fd;
 }
