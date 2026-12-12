@@ -48,7 +48,7 @@ import { reviewDueDate } from "@/lib/business-days";
 import { currentAnalystId } from "@/lib/delegation";
 import { canAttachRevisionFile, canRemoveRevisionFile, type RevisionFileRole } from "@/lib/revision-files";
 import { RevisionFileControl } from "@/components/revision-file-control";
-import { summarizeMarkups, type MarkupStatus } from "@/lib/markups";
+import { summarizeMarkups, type MarkupColor, type MarkupStatus } from "@/lib/markups";
 import type { FileState } from "@/components/revision-list";
 import {
   RequestDelegationForm,
@@ -87,7 +87,7 @@ const REVISION_SELECT = {
     where: { revisionRole: { not: null } },
     select: { id: true, fileName: true, sizeBytes: true, revisionRole: true, revisionRound: true },
   },
-  markups: { select: { status: true } },
+  markups: { select: { status: true, color: true } },
 } as const;
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -366,7 +366,7 @@ export async function DocumentDetail({
   const issueFiles: Record<string, FileState> = Object.fromEntries(
     doc.revisions.map((r) => [
       r.id,
-      { ...fileState(r, "ISSUE", 0), markups: summarizeMarkups((r.markups ?? []) as { status: MarkupStatus }[]) },
+      { ...fileState(r, "ISSUE", 0), markups: summarizeMarkups((r.markups ?? []) as { status: MarkupStatus; color: MarkupColor }[]) },
     ]),
   );
   const currentIssue = current ? issueFiles[current.id]?.file ?? null : null;
@@ -520,7 +520,7 @@ export async function DocumentDetail({
                   >
                     Marcar no PDF da revisão
                     <span className="text-xs font-normal text-red-600">
-                      {issueFiles[current.id].markups?.total ?? 0} marcação(ões)
+                      {issueFiles[current.id].markups?.total ?? 0} pendência(s)
                     </span>
                   </a>
                 ) : null}

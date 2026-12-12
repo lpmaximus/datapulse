@@ -10,7 +10,10 @@ import {
   canEditMarkup,
   canReplyMarkup,
   cleanComment,
+  isIssueColor,
   nextMarkupNumber,
+  parseColor,
+  parseStrokeWidth,
   parseGeometry,
   parseKind,
   parseReplyStatus,
@@ -20,7 +23,7 @@ export interface MarkupState {
   ok?: boolean;
   error?: string;
   id?: string;
-  number?: number;
+  number?: number | null;
 }
 
 function str(fd: FormData, key: string): string {
@@ -48,8 +51,14 @@ export async function createMarkup(formData: FormData): Promise<MarkupState> {
   if (!geometry) return { error: "Desenho inválido. Arraste para marcar a área." };
   const page = Number(str(formData, "page"));
   if (!Number.isInteger(page) || page < 1 || page > 10_000) return { error: "Página inválida." };
-  const comment = cleanComment(formData.get("comment"));
-  if (!comment) return { error: "Escreva o comentário da marcação." };
+  // Cor = situação: vermelho/azul são pendência (número + comentário);
+  // amarelo/verde são indicação (sem número; comentário só em texto/seta com texto).
+  const color = parseColor(str(formData, "color")) ?? "RED";
+  const strokeWidth = parseStrokeWidth(kind, str(formData, "strokeWidth"));
+  const issue = isIssueColor(color);
+  const needsText = issue || kind === "TEXT" || kind === "CALLOUT";
+  const comment = cleanComment(formData.get("comment")) ?? (needsText ? null : "");
+  if (comment === null) return { error: "Escreva o comentário da marcação." };
 
   const file = await prisma.projectFile.findFirst({
     where: { revisionId: revision.id, revisionRole: "ISSUE", revisionRound: 0, organizationId: me.organizationId },
@@ -60,7 +69,7 @@ export async function createMarkup(formData: FormData): Promise<MarkupState> {
   // Número sequencial; numa corrida rara, a unicidade recusa e tentamos de novo.
   for (let attempt = 0; attempt < 3; attempt++) {
     const used = await prisma.documentMarkup.findMany({ where: { revisionId: revision.id }, select: { number: true } });
-    const number = nextMarkupNumber(used.map((u) => u.number));
+    const number = issue ? nextMarkupNumber(used.map((u) => u.number)) : null;
     try {
       const created = await prisma.documentMarkup.create({
         data: {
@@ -71,6 +80,8 @@ export async function createMarkup(formData: FormData): Promise<MarkupState> {
           number,
           page,
           kind,
+          color,
+          strokeWidth,
           geometry,
           comment,
           authorId: me.id,
@@ -87,7 +98,12 @@ export async function createMarkup(formData: FormData): Promise<MarkupState> {
   return { error: "Não foi possível numerar a marcação. Tente de novo." };
 }
 
-/** Corrige o comentário (autor ou gerente, até o parecer). */
+/**
+ * Corrige comentário, cor e espessura (autor ou gerente, até o parecer).
+ * A cor pode mudar dentro da mesma categoria (vermelho ↔ azul, amarelo ↔
+ * verde); trocar pendência por indicação exige apagar e marcar de novo, para
+ * a numeração das pendências não ter buracos nem repetições.
+ */
 export async function updateMarkup(formData: FormData): Promise<MarkupState> {
   const me = await requireWriter();
   const found = await loadMarkup(me, str(formData, "markupId"));
@@ -96,9 +112,18 @@ export async function updateMarkup(formData: FormData): Promise<MarkupState> {
   if (!canEditMarkup(revision.status, { ...actorFor(me, revision), isAuthor: markup.authorId === me.id })) {
     return { error: "Depois do parecer a marcação não muda; só o autor ou o gerente editam antes disso." };
   }
-  const comment = cleanComment(formData.get("comment"));
-  if (!comment) return { error: "O comentário não pode ficar vazio." };
-  await prisma.documentMarkup.updateMany({ where: { id: markup.id, organizationId: me.organizationId }, data: { comment } });
+  const color = parseColor(str(formData, "color")) ?? markup.color;
+  if (isIssueColor(color) !== isIssueColor(markup.color)) {
+    return { error: "Pendência (vermelho/azul) e indicação (amarelo/verde) não se trocam: remova e marque de novo." };
+  }
+  const needsText = isIssueColor(color) || markup.kind === "TEXT" || markup.kind === "CALLOUT";
+  const comment = cleanComment(formData.get("comment")) ?? (needsText ? null : "");
+  if (comment === null) return { error: "O comentário não pode ficar vazio." };
+  const rawWidth = str(formData, "strokeWidth");
+  await prisma.documentMarkup.updateMany({
+    where: { id: markup.id, organizationId: me.organizationId },
+    data: { comment, color, ...(rawWidth ? { strokeWidth: parseStrokeWidth(markup.kind, rawWidth) } : {}) },
+  });
   revalidate(revision.document.id, revision.document.projectId, markup.fileId);
   return { ok: true };
 }
@@ -123,6 +148,7 @@ export async function replyMarkup(formData: FormData): Promise<MarkupState> {
   const found = await loadMarkup(me, str(formData, "markupId"));
   if (!found) return { error: NOT_FOUND };
   const { markup, revision } = found;
+  if (!isIssueColor(markup.color)) return { error: "Indicação (amarelo/verde) não é pendência: não recebe resposta." };
   if (!canReplyMarkup(revision.status, actorFor(me, revision))) {
     return { error: "A projetista do documento (ou o gerente) responde depois do parecer." };
   }

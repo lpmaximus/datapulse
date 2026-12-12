@@ -1443,6 +1443,20 @@ enum MarkupKind {
   ARROW
   TEXT
   INK
+  /// Texto com seta (balão de chamada): ponta da seta no local indicado,
+  /// caixa com o comentário onde o analista soltou o mouse.
+  CALLOUT
+}
+
+/// Cor da marcação = situação, pela tabela clássica de CQP (12/12/2026):
+/// vermelho = correção/alteração/acréscimo e azul = excluir do desenho são
+/// pendências (número, comentário, resposta); amarelo = conferido e verde =
+/// correção confirmada são só indicação (sem número nem resposta).
+enum MarkupColor {
+  RED
+  BLUE
+  YELLOW
+  GREEN
 }
 
 /// Situação de uma marcação: aberta (analista), atendida ou não atendida
@@ -1470,10 +1484,14 @@ model DocumentMarkup {
   round      Int
 
   /// Número sequencial na revisão (1, 2, 3...), mostrado na folha e na lista.
-  number   Int
+  /// Nulo nas marcações de indicação (amarelo/verde), que não são pendência.
+  number   Int?
   /// Página do PDF, a partir de 1.
   page     Int
   kind     MarkupKind
+  color       MarkupColor @default(RED)
+  /// Espessura do traço em pontos do PDF (acompanha o zoom); nulo = padrão.
+  strokeWidth Float?
   /// { points: [[x, y], ...] } em pontos do PDF.
   geometry Json
   comment  String

@@ -552,7 +552,7 @@ export interface RevisionRow {
   /** PDF da emissão e PDFs comentados (só no detalhe do documento). */
   files?: RevisionFileRow[];
   /** Situação das marcações sobre o PDF (só no detalhe do documento). */
-  markups?: { status: string }[];
+  markups?: { status: string; color: string }[];
 }
 
 export interface RevisionFileRow {

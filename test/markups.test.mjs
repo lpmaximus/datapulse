@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   canCreateMarkup, canEditMarkup, canReplyMarkup, parseGeometry, parseKind, parseReplyStatus,
-  cleanComment, nextMarkupNumber, summarizeMarkups, markupColor, cloudPath, MARKUP_COLOR,
+  cleanComment, nextMarkupNumber, summarizeMarkups, badgeColor, cloudPath, COLOR_INFO, UI_COLOR,
+  isIssueColor, isCheckMark, parseColor, parseStrokeWidth, screenStroke, KIND_LABEL,
 } from "../lib/markups.ts";
 
 const none = { isManager: false, isAnalyst: false, isResponsible: false };
@@ -58,11 +59,11 @@ test("entradas", () => {
 
 test("contagem e cores", () => {
   assert.deepEqual(summarizeMarkups([{ status: "OPEN" }, { status: "ADDRESSED" }, { status: "OPEN" }]), {
-    total: 3, open: 2, addressed: 1, notAddressed: 0,
+    total: 3, open: 2, addressed: 1, notAddressed: 0, checked: 0,
   });
-  assert.equal(markupColor("OPEN"), MARKUP_COLOR.analyst);
-  assert.equal(markupColor("ADDRESSED"), MARKUP_COLOR.addressed);
-  assert.equal(markupColor("NOT_ADDRESSED"), MARKUP_COLOR.analyst);
+  assert.equal(badgeColor({ color: "RED", status: "OPEN" }), COLOR_INFO.RED.hex);
+  assert.equal(badgeColor({ color: "BLUE", status: "NOT_ADDRESSED" }), COLOR_INFO.BLUE.hex);
+  assert.equal(badgeColor({ color: "RED", status: "ADDRESSED" }), UI_COLOR.addressed);
 });
 
 test("nuvem: caminho fechado com arcos", () => {
@@ -70,4 +71,47 @@ test("nuvem: caminho fechado com arcos", () => {
   assert.match(d, /^M 0 0 A/);
   assert.ok(d.endsWith("Z"));
   assert.ok((d.match(/ A /g) ?? []).length >= 20);
+});
+
+test("cor = situação (tabela de CQP): vermelho/azul pendência, amarelo/verde indicação", () => {
+  assert.equal(isIssueColor("RED"), true);
+  assert.equal(isIssueColor("BLUE"), true);
+  assert.equal(isIssueColor("YELLOW"), false);
+  assert.equal(isIssueColor("GREEN"), false);
+  assert.equal(isCheckMark({ color: "YELLOW" }), true);
+  assert.match(COLOR_INFO.YELLOW.meaning, /Conferido e aprovado/);
+  assert.match(COLOR_INFO.BLUE.meaning, /Excluir/);
+  assert.equal(parseColor("GREEN"), "GREEN");
+  assert.equal(parseColor("PURPLE"), null);
+  assert.equal(nextMarkupNumber([1, null, 3, null]), 4);
+  assert.equal(nextMarkupNumber([null]), 1);
+  assert.deepEqual(
+    summarizeMarkups([
+      { status: "OPEN", color: "RED" },
+      { status: "OPEN", color: "YELLOW" },
+      { status: "OPEN", color: "GREEN" },
+      { status: "ADDRESSED", color: "BLUE" },
+    ]),
+    { total: 2, open: 1, addressed: 1, notAddressed: 0, checked: 2 },
+  );
+});
+
+test("espessura: limites, padrão por ferramenta e mínimo na tela", () => {
+  assert.equal(parseStrokeWidth("RECT", ""), 2);
+  assert.equal(parseStrokeWidth("INK", "abc"), 8);
+  assert.equal(parseStrokeWidth("RECT", "100"), 40);
+  assert.equal(parseStrokeWidth("RECT", "0.1"), 0.5);
+  assert.equal(parseStrokeWidth("ARROW", "3.25"), 3.3);
+  assert.equal(screenStroke("RECT", 2, 2), 4);
+  assert.equal(screenStroke("RECT", 2, 0.3), 1.5); // não some com pouco zoom
+  assert.equal(screenStroke("INK", null, 1), 8);
+  assert.equal(KIND_LABEL.INK, "Caneta (marca-texto)");
+});
+
+test("Texto com seta: ponta + caixa", () => {
+  assert.equal(parseKind("CALLOUT"), "CALLOUT");
+  assert.equal(parseKind("HIGHLIGHT"), null);
+  assert.equal(KIND_LABEL.CALLOUT, "Texto com seta");
+  assert.deepEqual(parseGeometry("CALLOUT", { points: [[100, 100], [300, 200]] }), { points: [[100, 100], [300, 200]] });
+  assert.equal(parseGeometry("CALLOUT", { points: [[100, 100]] }), null);
 });

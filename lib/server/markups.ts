@@ -48,7 +48,7 @@ export async function loadMarkupRevision(user: SessionUser, revisionId: string):
 export async function loadMarkup(user: SessionUser, markupId: string) {
   const m = await prisma.documentMarkup.findFirst({
     where: { id: markupId, organizationId: user.organizationId },
-    select: { id: true, authorId: true, revisionId: true, fileId: true },
+    select: { id: true, authorId: true, revisionId: true, fileId: true, kind: true, color: true },
   });
   if (!m) return null;
   const revision = await loadMarkupRevision(user, m.revisionId);
