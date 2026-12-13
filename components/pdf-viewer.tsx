@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import clsx from "clsx";
 import {
   ArrowUpRight,
   ChevronLeft,
@@ -12,6 +13,8 @@ import {
   Square,
   Type,
   Maximize,
+  Maximize2,
+  Minimize2,
   MessageSquareText,
   MoveHorizontal,
   RotateCw,
@@ -88,6 +91,10 @@ export function PdfViewer({
   exportUrl?: string;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // Tela cheia: usa a API do navegador (o visualizador ocupa o monitor todo);
+  // onde ela não existe (ex.: iPhone), cobre a janela com position: fixed.
+  const [full, setFull] = useState<false | "native" | "window">(false);
   const baseCanvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
   const baseTask = useRef<RenderTask | null>(null);
@@ -380,8 +387,55 @@ export function PdfViewer({
   const btn =
     "inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] text-ink-body hover:bg-canvas disabled:opacity-40";
 
+  useEffect(() => {
+    const onChange = () => setFull((f) => (document.fullscreenElement === root.current ? "native" : f === "native" ? false : f));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (full !== "window") return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    // Esc sai da tela cheia simulada quando não há desenho, ferramenta ou seleção a desfazer.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setFull(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [full]);
+
+  const toggleFull = useCallback(async () => {
+    if (full === "native") return void (await document.exitFullscreen().catch(() => {}));
+    if (full === "window") return setFull(false);
+    const el = root.current;
+    if (el?.requestFullscreen && document.fullscreenEnabled) {
+      try {
+        await el.requestFullscreen({ navigationUI: "hide" });
+        return;
+      } catch {
+        /* cai para a janela inteira */
+      }
+    }
+    setFull("window");
+  }, [full]);
+
+  // Alturas: fora da tela cheia, a página tem cabeçalho; dentro, só a barra.
+  const paneH = full ? "lg:h-[calc(100dvh-2.75rem)]" : "lg:h-[calc(100vh-13rem)]";
+  const scrollH = full ? "h-[calc(100dvh-2.75rem)]" : "h-[calc(100vh-13rem)]";
+
   return (
-    <div className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface">
+    <div
+      ref={root}
+      className={clsx(
+        "flex flex-col overflow-hidden bg-surface",
+        full ? "h-dvh w-full" : "rounded-lg border border-line",
+        full === "window" && "fixed inset-0 z-50",
+      )}
+    >
       <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5" role="toolbar" aria-label="Controles do PDF">
         <button type="button" className={btn} onClick={() => go(pageNum - 1)} disabled={pageNum <= 1} title="Página anterior (PageUp)">
           <ChevronLeft size={16} />
@@ -490,12 +544,22 @@ export function PdfViewer({
               <Download size={15} /> <span className="hidden sm:inline">Baixar</span>
             </a>
           )}
+          <button
+            type="button"
+            onClick={toggleFull}
+            className={btn}
+            title={full ? "Sair da tela cheia (Esc)" : "Tela cheia: o visualizador ocupa a tela toda"}
+            aria-pressed={!!full}
+          >
+            {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            <span className="hidden sm:inline">{full ? "Sair da tela cheia" : "Tela cheia"}</span>
+          </button>
         </span>
       </div>
 
       <div className="flex flex-col lg:flex-row">
       {markup && (tool && markup.canCreate || editSelected) ? (
-        <aside className="border-b border-line lg:h-[calc(100vh-13rem)] lg:min-h-[420px] lg:w-52 lg:shrink-0 lg:border-b-0 lg:border-r">
+        <aside className={clsx("border-b border-line lg:min-h-[420px] lg:w-52 lg:shrink-0 lg:border-b-0 lg:border-r", paneH)}>
           {editSelected ? (
             <FormatPanel
               heading={`${editSelected.number != null ? `Marcação ${editSelected.number}` : "Indicação"} · ${KIND_LABEL[editSelected.kind]}`}
@@ -548,7 +612,10 @@ export function PdfViewer({
           if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) setSelectedId(null);
         }}
         onPointerCancel={() => (drag.current = null)}
-        className="relative h-[calc(100vh-13rem)] min-h-[420px] flex-1 cursor-grab select-none overflow-auto bg-sunken outline-none active:cursor-grabbing"
+        className={clsx(
+          "relative min-h-[420px] flex-1 cursor-grab select-none overflow-auto bg-sunken outline-none active:cursor-grabbing",
+          scrollH,
+        )}
         aria-label={`Visualização de ${fileName}`}
       >
         {error ? (
@@ -615,7 +682,7 @@ export function PdfViewer({
         ) : null}
       </div>
       {markup ? (
-        <aside className="max-h-96 border-t border-line lg:h-[calc(100vh-13rem)] lg:max-h-none lg:min-h-[420px] lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0">
+        <aside className={clsx("max-h-96 border-t border-line lg:max-h-none lg:min-h-[420px] lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0", paneH)}>
           <MarkupPanel
             error={checkError}
             config={markup}
