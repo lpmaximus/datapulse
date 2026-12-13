@@ -100,7 +100,9 @@ export function PdfViewer({
   const baseTask = useRef<RenderTask | null>(null);
   const detailTask = useRef<RenderTask | null>(null);
   const anchor = useRef<Anchor | null>(null);
-  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; left: number; top: number; middle?: boolean } | null>(null);
+  // Mão pelo botão do meio (rodinha pressionada): move a folha com qualquer ferramenta ativa.
+  const [panning, setPanning] = useState(false);
 
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState<PDFPageProxy | null>(null);
@@ -589,6 +591,21 @@ export function PdfViewer({
         tabIndex={0}
         onKeyDown={onKey}
         onScroll={() => capped && setDetailTick((t) => t + 1)}
+        onMouseDownCapture={(e) => {
+          // Sem a rolagem automática do navegador no botão do meio: aqui ele é a mão.
+          if (e.button === 1) e.preventDefault();
+        }}
+        onAuxClick={(e) => e.button === 1 && e.preventDefault()}
+        onPointerDownCapture={(e) => {
+          if (e.pointerType !== "mouse" || e.button !== 1) return;
+          // Antes do desenho/seleção das marcações: o botão do meio sempre arrasta a folha.
+          e.preventDefault();
+          e.stopPropagation();
+          const el = scroller.current!;
+          drag.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop, middle: true };
+          el.setPointerCapture(e.pointerId);
+          setPanning(true);
+        }}
         onPointerDown={(e) => {
           if (e.pointerType !== "mouse" || e.button !== 0) return;
           const el = scroller.current!;
@@ -608,12 +625,17 @@ export function PdfViewer({
         onPointerUp={(e) => {
           const d = drag.current;
           drag.current = null;
+          setPanning(false);
           // Clique sem arrastar na área vazia: tira a seleção.
-          if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) setSelectedId(null);
+          if (d && !d.middle && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) setSelectedId(null);
         }}
-        onPointerCancel={() => (drag.current = null)}
+        onPointerCancel={() => {
+          drag.current = null;
+          setPanning(false);
+        }}
         className={clsx(
           "relative min-h-[420px] flex-1 cursor-grab select-none overflow-auto bg-sunken outline-none active:cursor-grabbing",
+          panning && "cursor-grabbing! [&_*]:cursor-grabbing!",
           scrollH,
         )}
         aria-label={`Visualização de ${fileName}`}
