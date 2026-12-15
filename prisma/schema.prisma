@@ -125,6 +125,7 @@ model Project {
   hhPerA1           Decimal? @db.Decimal(8, 2)
   considerHolidays  Boolean?
   holidays          Holiday[]
+  baselines         ScheduleBaseline[]
   /// Nº do serviço e SE/OSG no sistema do contratante — colunas do BM.
   serviceNumber String?
   seOsg         String?
@@ -2118,4 +2119,38 @@ model TaskDependency {
 
   @@unique([predecessorId, successorId])
   @@index([successorId])
+}
+
+/// Linha de base congelada do cronograma (LB0, LB1…). Só uma ativa por projeto.
+model ScheduleBaseline {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  number      Int
+  reason      String?
+  active      Boolean  @default(true)
+  createdById String?
+  createdByName String?
+  createdAt   DateTime @default(now())
+  items       ScheduleBaselineItem[]
+
+  @@unique([projectId, number])
+  @@index([projectId, active])
+}
+
+/// Fotografia de uma atividade na linha de base: datas e HH (peso na curva S).
+model ScheduleBaselineItem {
+  id          String           @id @default(cuid())
+  baselineId  String
+  baseline    ScheduleBaseline @relation(fields: [baselineId], references: [id], onDelete: Cascade)
+  milestoneId String
+  name        String
+  start       DateTime
+  finish      DateTime
+  hh          Decimal          @db.Decimal(12, 2)
+  /// true quando o HH não existia e foi estimado pela duração (dias × 8 h).
+  hhFromDuration Boolean       @default(false)
+
+  @@index([baselineId])
+  @@index([milestoneId])
 }
