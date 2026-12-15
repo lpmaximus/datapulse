@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { projectVisibility } from "@/lib/visibility";
 import { isPackageType } from "@/lib/tasks";
+import { DOCUMENT_SELECT } from "@/components/document-table";
+import type { DocumentTableRow } from "@/types/models";
 import type {
   ReportMeetingInput,
   ReportPackageInput,
@@ -433,4 +435,27 @@ export async function loadReportMeeting(
       createdAt: r.createdAt,
     })),
   };
+}
+
+/**
+ * Lista de documentos escolhidos à mão (seleção em massa do quadro de
+ * Documentos, "Imprimir lista"). Reconsulta pelo id em vez de confiar nos
+ * dados que o navegador mandou, e filtra por `projectVisibility(user)` —
+ * um id de documento fora do que o usuário enxerga simplesmente não volta,
+ * em vez de vazar dado de outro projeto/organização. Devolve na mesma ordem
+ * de `ids` (ordem em que a pessoa foi selecionando).
+ */
+export async function loadReportDocumentList(
+  user: Viewer,
+  ids: string[],
+): Promise<DocumentTableRow[]> {
+  if (ids.length === 0) return [];
+  const rows = await prisma.document.findMany({
+    where: { id: { in: ids }, project: projectVisibility(user) },
+    select: DOCUMENT_SELECT,
+  });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids
+    .map((id) => byId.get(id))
+    .filter((r): r is DocumentTableRow => r != null);
 }
