@@ -1,0 +1,220 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { requireRole } from "@/lib/authz";
+import { projectIsWritable, READONLY_MESSAGE } from "@/lib/server/project-guard";
+import {
+  applySchedule,
+  loadScheduleContext,
+  previewSchedule,
+  syncActivitiesFromDocuments,
+} from "@/lib/server/schedule-service";
+import type { GridEdit } from "@/lib/schedule-grid";
+
+/** Edição como chega do navegador (datas em AAAA-MM-DD). */
+export interface RawEdit {
+  field: GridEdit["field"];
+  value?: string | number | boolean | null;
+  date?: string | null;
+}
+
+export interface PreviewChangeDTO {
+  id: string;
+  name: string;
+  fromStart: string | null;
+  toStart: string;
+  fromFinish: string | null;
+  toFinish: string;
+  finishShift: number | null;
+}
+
+export interface SchedulePreviewDTO {
+  error?: string;
+  changes?: PreviewChangeDTO[];
+  notes?: string[];
+  warnings?: string[];
+  projectFinishFrom?: string | null;
+  projectFinishTo?: string | null;
+  applied?: boolean;
+}
+
+const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+const parseDay = (v: unknown): Date | null => {
+  const s = String(v ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const d = new Date(s + "T00:00:00.000Z");
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+const optNum = (v: unknown): number | null => {
+  if (v === null || v === undefined || String(v).trim() === "") return null;
+  const n = Number(String(v).replace(",", "."));
+  return Number.isFinite(n) ? n : NaN;
+};
+
+function toGridEdit(raw: RawEdit): GridEdit | string {
+  switch (raw.field) {
+    case "duration": {
+      const n = optNum(raw.value);
+      if (Number.isNaN(n)) return "Duração inválida.";
+      return { field: "duration", value: n == null ? null : Math.round(n) };
+    }
+    case "start":
+      return { field: "start", value: parseDay(raw.value) };
+    case "finish":
+      return { field: "finish", value: parseDay(raw.value) };
+    case "mode":
+      return { field: "mode", value: raw.value === "MANUAL" ? "MANUAL" : "AUTO" };
+    case "predecessors":
+      return { field: "predecessors", value: String(raw.value ?? "") };
+    case "crew":
+    case "hh": {
+      const n = optNum(raw.value);
+      if (Number.isNaN(n)) return raw.field === "crew" ? "Pessoas inválido." : "HH inválido.";
+      return { field: raw.field, value: n };
+    }
+    case "durationFromHH":
+      return { field: "durationFromHH", value: Boolean(raw.value) };
+    case "constraint": {
+      const v = raw.value === "SNET" || raw.value === "MSO" ? raw.value : "ASAP";
+      return { field: "constraint", value: v, date: parseDay(raw.date) };
+    }
+    case "indent":
+    case "outdent":
+      return { field: raw.field };
+    case "name":
+      return { field: "name", value: String(raw.value ?? "") };
+    default:
+      return "Edição desconhecida.";
+  }
+}
+
+async function guard(projectId: string) {
+  const me = await requireRole(["ADMIN", "MANAGER"]);
+  if (!(await projectIsWritable(projectId, me.organizationId))) return { me, error: READONLY_MESSAGE };
+  return { me, error: null as string | null };
+}
+
+function revalidate(projectId: string) {
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath(`/projects/${projectId}/cronograma`);
+  revalidatePath(`/projects/${projectId}/documents`);
+  revalidatePath("/");
+  revalidatePath("/my-work");
+}
+
+/**
+ * Calcula o efeito de uma edição (ou só recalcula, sem `rowId`) e, com
+ * `apply`, grava. Sem `apply`, nada muda no banco: é a prévia de impacto.
+ */
+export async function scheduleEdit(input: {
+  projectId: string;
+  rowId?: string | null;
+  edit?: RawEdit | null;
+  apply?: boolean;
+  reason?: string | null;
+}): Promise<SchedulePreviewDTO> {
+  const { me, error } = await guard(input.projectId);
+  if (error) return { error };
+  const ctx = await loadScheduleContext(input.projectId, me.organizationId);
+  if (!ctx) return { error: "Projeto não encontrado." };
+
+  let edit: { rowId: string; edit: GridEdit } | undefined;
+  if (input.rowId && input.edit) {
+    const e = toGridEdit(input.edit);
+    if (typeof e === "string") return { error: e };
+    edit = { rowId: input.rowId, edit: e };
+  }
+  const preview = previewSchedule(ctx, edit);
+  if (preview.error) return { error: preview.error };
+
+  if (input.apply) {
+    await applySchedule(ctx, preview, {
+      actorId: me.id,
+      sourceTaskId: input.rowId ?? null,
+      reason: input.reason?.trim() || null,
+    });
+    revalidate(input.projectId);
+  }
+  return {
+    applied: Boolean(input.apply),
+    changes: preview.changes.map((c) => ({
+      id: c.id,
+      name: c.name,
+      fromStart: day(c.fromStart),
+      toStart: day(c.toStart)!,
+      fromFinish: day(c.fromFinish),
+      toFinish: day(c.toFinish)!,
+      finishShift: c.finishShift,
+    })),
+    notes: preview.notes,
+    warnings: preview.warnings,
+    projectFinishFrom: day(preview.projectFinishFrom),
+    projectFinishTo: day(preview.projectFinishTo),
+  };
+}
+
+/** Nova linha no cronograma (automática), logo abaixo de `afterId`, no mesmo nível. */
+export async function addScheduleRow(input: {
+  projectId: string;
+  afterId?: string | null;
+  name: string;
+  kind: "TASK" | "MILESTONE";
+  durationDays?: number | null;
+}): Promise<{ error?: string; id?: string }> {
+  const { error } = await guard(input.projectId);
+  if (error) return { error };
+  const name = input.name.trim();
+  if (!name) return { error: "Informe o nome." };
+  const after = input.afterId
+    ? await prisma.milestone.findFirst({ where: { id: input.afterId, projectId: input.projectId }, select: { parentId: true, sortOrder: true } })
+    : null;
+  const parentId = after?.parentId ?? null;
+  const sortOrder = after ? after.sortOrder + 1 : 100_000;
+  if (after) {
+    await prisma.milestone.updateMany({
+      where: { projectId: input.projectId, parentId, sortOrder: { gte: sortOrder } },
+      data: { sortOrder: { increment: 1 } },
+    });
+  }
+  const created = await prisma.milestone.create({
+    data: {
+      projectId: input.projectId,
+      name,
+      kind: input.kind,
+      parentId,
+      sortOrder,
+      scheduleMode: "AUTO",
+      durationDays: input.kind === "MILESTONE" ? 0 : Math.max(1, Math.round(input.durationDays ?? 1)),
+    },
+    select: { id: true },
+  });
+  const r = await scheduleEdit({ projectId: input.projectId, apply: true, rowId: created.id });
+  if (r.error) return { error: r.error };
+  return { id: created.id };
+}
+
+/** Vincula (ou desvincula, com taskId nulo) documentos a uma atividade do cronograma. */
+export async function linkDocumentsToActivity(input: {
+  projectId: string;
+  taskId: string | null;
+  documentIds: string[];
+}): Promise<{ error?: string; ok?: boolean }> {
+  const { me, error } = await guard(input.projectId);
+  if (error) return { error };
+  if (input.taskId) {
+    const task = await prisma.milestone.findFirst({ where: { id: input.taskId, projectId: input.projectId }, select: { id: true } });
+    if (!task) return { error: "Atividade não encontrada." };
+    const hasChildren = await prisma.milestone.count({ where: { parentId: input.taskId } });
+    if (hasChildren) return { error: "Vincule documentos a uma atividade, não a um resumo." };
+  }
+  await prisma.document.updateMany({
+    where: { id: { in: input.documentIds }, projectId: input.projectId },
+    data: { scheduleTaskId: input.taskId },
+  });
+  await syncActivitiesFromDocuments(input.projectId, me.organizationId);
+  // Duração pelo HH pode ter mudado.
+  await scheduleEdit({ projectId: input.projectId, apply: true });
+  revalidate(input.projectId);
+  return { ok: true };
+}

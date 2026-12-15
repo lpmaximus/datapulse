@@ -47,8 +47,7 @@ import {
   scheduleHealth,
   slipDays,
   taskDueDate,
-  TASK_STATUS_COLOR,
-} from "@/lib/tasks";
+  TASK_STATUS_COLOR, descendantIds } from "@/lib/tasks";
 import { isRequestOpen } from "@/lib/requests";
 import type { ProjectDetailRow, ProjectTaskRow, UserOption, ProjectMemberRow, RequestRow } from "@/types/models";
 import { projectVisibility } from "@/lib/visibility";
@@ -175,9 +174,13 @@ export default async function ProjectPage({
     arr.push(t);
     byParent.set(t.parentId, arr);
   }
+  // EDT com vários níveis (cronograma): sob cada raiz, todos os descendentes.
   const tree: ProjectTaskRow[] = tasks
     .filter((t) => !t.parentId)
-    .map((t) => ({ ...t, children: byParent.get(t.id) ?? [] }));
+    .map((t) => {
+      const below = descendantIds(tasks, t.id);
+      return { ...t, children: below.size ? tasks.filter((c) => below.has(c.id)) : byParent.get(t.id) ?? [] };
+    });
 
   // Escolhida do topo — status do marco já vem calculado das filhas (rollup no servidor).
   const openTree = tree.filter(isTaskOpen).sort((a, b) => scoreOf(b) - scoreOf(a));
@@ -246,6 +249,9 @@ export default async function ProjectPage({
             <>
               <Link href={`/projects/${project.id}/edit`}>
                 <Button variant="outline">Editar projeto</Button>
+              </Link>
+              <Link href={`/projects/${project.id}/cronograma`}>
+                <Button variant="outline">Cronograma</Button>
               </Link>
               <Link href={`/projects/${project.id}/prazos`}>
                 <Button variant="outline">Prazos e avanço</Button>

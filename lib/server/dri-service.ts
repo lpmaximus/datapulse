@@ -7,7 +7,7 @@ import {
   FORMULA_VERSION,
   type MilestoneInput,
 } from "@/lib/dri";
-import { leafTasks } from "@/lib/tasks";
+import { leafTasks, descendantIds } from "@/lib/tasks";
 
 /**
  * Orquestra o recálculo do DRI: lê os sinais, chama o motor puro (lib/dri.ts)
@@ -109,8 +109,10 @@ export async function recalculateProjectDRI(projectId: string, now = new Date())
   const groups = milestones
     .filter((m) => !leafIds.has(m.id))
     .map((m) => {
+      // Resumo em qualquer nível: pior score entre as atividades (folhas) abaixo dele.
+      const below = descendantIds(milestones, m.id);
       const children = milestones
-        .filter((c) => c.parentId === m.id && scoreById.has(c.id))
+        .filter((c) => below.has(c.id) && scoreById.has(c.id))
         .map((c) => ({ name: c.name, score: scoreById.get(c.id) as number }));
       return { milestone: m, agg: aggregateGroupDRI(children) };
     });
