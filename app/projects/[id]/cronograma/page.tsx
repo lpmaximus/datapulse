@@ -115,6 +115,12 @@ export default async function SchedulePage({ params }: { params: Promise<{ id: s
           sistema mostra o que se move. Calendário e HH por A1:{" "}
           <Link href={`/projects/${id}/prazos`} className="text-accent hover:underline">Prazos e avanço</Link>. Curva S e
           linha de base: <Link href={`/projects/${id}/controle`} className="text-accent hover:underline">Controle de prazos</Link>.
+          {canEdit ? (
+            <>
+              {" "}Importar/exportar XML:{" "}
+              <Link href={`/projects/${id}/cronograma/msproject`} className="text-accent hover:underline">MS Project</Link>.
+            </>
+          ) : null}
         </p>
       </section>
       <ReadOnlyBanner status={project.status} />
