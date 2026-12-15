@@ -37,6 +37,16 @@ export async function recalculateProjectDRI(projectId: string, now = new Date())
       // Sinais operacionais: o que trava a tarefa, já registrado no banco.
       impediments: { where: { resolvedAt: null }, select: { createdAt: true } },
       requests: { where: { status: "PENDING" }, select: { dueAt: true } },
+      // mvp-3: documentos produzidos nesta atividade (para o relógio da projetista).
+      scheduledDocuments: {
+        select: {
+          revisions: {
+            orderBy: { sequence: "desc" },
+            take: 1,
+            select: { status: true, milestoneId: true, dueAt: true },
+          },
+        },
+      },
       documentRevisions: {
         select: {
           status: true,
@@ -66,6 +76,8 @@ export async function recalculateProjectDRI(projectId: string, now = new Date())
         plannedDate: m.plannedDate,
         forecastDate: m.forecastDate,
         actualDate: m.actualDate,
+        totalFloat: m.totalFloat,
+        critical: m.critical,
         humanSignals: m.humanSignals.map((h) => ({
           failureProbability: h.failureProbability,
           planConfidence: h.planConfidence,
@@ -92,16 +104,39 @@ export async function recalculateProjectDRI(projectId: string, now = new Date())
             0,
             ...m.documentRevisions.map((r) => r.document._count.revisions),
           ),
+          // Documento em produção (rascunho fora de pacote) com prazo vencido.
+          productionOverdueDueDates: m.scheduledDocuments.flatMap((d) => {
+            const cur = d.revisions[0];
+            return cur && cur.status === "DRAFT" && !cur.milestoneId && cur.dueAt && cur.dueAt < now ? [cur.dueAt] : [];
+          }),
         },
       };
       return { milestone: m, dri: computeMilestoneDRI(input, now) };
     });
+
+  // mvp-3: desvio da curva S (só com linha de base ativa). Import tardio:
+  // o serviço da curva usa o do cronograma, que chama este aqui.
+  let curveDeviationPP: number | null = null;
+  try {
+    const hasBaseline = await prisma.scheduleBaseline.count({ where: { projectId, active: true } });
+    if (hasBaseline) {
+      const proj = await prisma.project.findUnique({ where: { id: projectId }, select: { organizationId: true } });
+      if (proj) {
+        const { loadSCurve } = await import("@/lib/server/s-curve-service");
+        const view = await loadSCurve(projectId, proj.organizationId);
+        if (view) curveDeviationPP = -view.indicators.deviationPP;
+      }
+    }
+  } catch {
+    curveDeviationPP = null; // a curva nunca derruba o cálculo do DRI
+  }
 
   const project = computeProjectDRI(
     results.map((r) => ({
       score: r.dri.score,
       economicImpact: toNumber(r.milestone.economicImpact),
     })),
+    curveDeviationPP,
   );
 
   // Marcos que agrupam tarefas: pior score das filhas.
@@ -159,6 +194,9 @@ export async function recalculateProjectDRI(projectId: string, now = new Date())
         breakdown: toJsonValue({
           dominant: project.dominant,
           contextual: project.contextual,
+          curveDeviationPP,
+          curveComponent: project.curve ?? null,
+          formulaVersion: FORMULA_VERSION,
           milestoneCount: results.length,
           topMilestone:
             results.slice().sort((a, b) => b.dri.score - a.dri.score)[0]

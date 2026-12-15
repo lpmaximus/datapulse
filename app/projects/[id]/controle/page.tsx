@@ -9,6 +9,8 @@ import { Card, SectionTitle } from "@/components/ui";
 import { SCurveChart } from "@/components/s-curve-chart";
 import { BaselineForm } from "@/components/baseline-form";
 import { loadSCurve } from "@/lib/server/s-curve-service";
+import { loadHHCalibration } from "@/lib/server/hh-calibration-service";
+import { HHCalibrationTable } from "@/components/hh-calibration-table";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +45,7 @@ export default async function ScheduleControlPage({ params }: { params: Promise<
   const canEdit = canManageProjects(user) && isProjectWritable(project.status);
   const next = view.baselines.length ? Math.max(...view.baselines.map((b) => b.number)) + 1 : 0;
   const today = new Date().toISOString().slice(0, 10);
+  const calibration = await loadHHCalibration(user.organizationId, view.hhPerA1, id);
 
   return (
     <div className="space-y-8">
@@ -54,6 +57,8 @@ export default async function ScheduleControlPage({ params }: { params: Promise<
           100%; {nf.format(view.hhPerA1)} HH por A1), horas apontadas e tendência pelo cronograma atual. O DRI (roxo, eixo da
           direita) mostra onde o projeto trava antes de o atraso aparecer na curva.{" "}
           <Link href={`/projects/${id}/cronograma`} className="text-accent hover:underline">Abrir cronograma</Link>
+          {" · "}
+          <a href={`/api/reports/schedule/${id}`} target="_blank" className="text-accent hover:underline">Relatório semanal (PDF)</a>
         </p>
       </section>
 
@@ -91,6 +96,13 @@ export default async function ScheduleControlPage({ params }: { params: Promise<
               {view.estimatedWeights ? <li>{view.estimatedWeights} atividade(s) sem HH pesam pela duração (dias úteis × 8 h).</li> : null}
             </ul>
           ) : null}
+        </Card>
+      </section>
+
+      <section>
+        <SectionTitle hint="Horas apontadas contra documentos emitidos × fator configurado">Calibração do HH por A1</SectionTitle>
+        <Card>
+          <HHCalibrationTable result={calibration} configured={view.hhPerA1} />
         </Card>
       </section>
 

@@ -46,6 +46,11 @@ export interface OperationalInput {
   reviewsInReviewSince: Date[];
   /** Maior nº de revisões entre os documentos do pacote (ciclos de retrabalho). */
   maxRevisionsPerDocument: number;
+  /**
+   * mvp-3: prazo de produção de cada documento da atividade que está em
+   * produção com o prazo vencido (relógio da projetista).
+   */
+  productionOverdueDueDates?: Date[];
 }
 
 export interface MilestoneInput {
@@ -56,6 +61,13 @@ export interface MilestoneInput {
   plannedDate?: Date | null;
   forecastDate?: Date | null;
   actualDate?: Date | null;
+  /**
+   * mvp-3 (cronograma): folga total em dias úteis e caminho crítico, do
+   * último cálculo do cronograma. Atraso coberto pela folga pesa menos;
+   * folga negativa (atrasa o término do projeto) entra como componente.
+   */
+  totalFloat?: number | null;
+  critical?: boolean;
   humanSignals: HumanSignalInput[];
   systemicSignals: SystemicSignalInput[];
   operational?: OperationalInput;
@@ -87,7 +99,7 @@ export interface DRIResult {
   };
 }
 
-export const FORMULA_VERSION = "mvp-2";
+export const FORMULA_VERSION = "mvp-3";
 
 /** Janelas de normalização. Recalibrar após o piloto (Semana 6). */
 export const DRI_CONFIG = {
@@ -109,6 +121,14 @@ export const DRI_CONFIG = {
   reviewStallHorizonDays: 14,
   /** Nº de revisões de um mesmo documento que já satura o retrabalho (4 = 3 devoluções). */
   revisionCyclesCap: 4,
+  /** mvp-3: documento em produção vencido há tanto tempo já satura. */
+  productionOverdueHorizonDays: 14,
+  /** mvp-3: folga negativa que já satura (dias úteis de atraso no término do projeto). */
+  negativeFloatHorizonDays: 20,
+  /** mvp-3: desvio da curva S (p.p. abaixo do planejado) que já satura. */
+  curveDeviationCapPP: 20,
+  /** mvp-3: peso do desvio da curva no DRI do projeto (baixo até calibrar). */
+  curveDeviationWeight: 0.1,
   criticalityFactor: {
     LOW: 0.85,
     MEDIUM: 1,
@@ -229,6 +249,15 @@ export function computeOperationalComponents(
     };
   }
 
+  const prodOverdue = (op.productionOverdueDueDates ?? []).filter((d) => d.getTime() < now.getTime());
+  if (prodOverdue.length > 0) {
+    const worst = Math.max(...prodOverdue.map((d) => daysBetween(now, d)));
+    components.productionOverdue = {
+      value: clamp((Math.max(0, worst) / DRI_CONFIG.productionOverdueHorizonDays) * 100),
+      weight: 0.15,
+    };
+  }
+
   if (op.maxRevisionsPerDocument >= 2) {
     components.revisionCycles = {
       value: clamp(
@@ -243,7 +272,7 @@ export function computeOperationalComponents(
 
 /** Camada 1 — desvio objetivo de cronograma e custo, mais sinais operacionais. */
 export function computeSystemicScore(
-  milestone: Pick<MilestoneInput, "plannedDate" | "forecastDate" | "actualDate">,
+  milestone: Pick<MilestoneInput, "plannedDate" | "forecastDate" | "actualDate" | "totalFloat" | "critical">,
   signals: SystemicSignalInput[],
   now: Date,
   operational?: OperationalInput,
@@ -269,9 +298,21 @@ export function computeSystemicScore(
     slipDays = daysBetween(effectiveDate, plannedDate);
   }
   if (slipDays != null) {
+    // mvp-3: atraso que a folga absorve não trava o projeto; em atividade
+    // crítica (folga ≤ 0) o atraso conta inteiro.
+    const float = milestone.totalFloat;
+    const absorbed = float != null && float > 0 && !milestone.critical ? float : 0;
     components.scheduleSlip = {
-      value: clamp((Math.max(0, slipDays) / DRI_CONFIG.slipHorizonDays) * 100),
+      value: clamp((Math.max(0, slipDays - absorbed) / DRI_CONFIG.slipHorizonDays) * 100),
       weight: 0.45,
+    };
+  }
+
+  // mvp-3: folga negativa = a atividade já empurra o término do projeto.
+  if (milestone.totalFloat != null && milestone.totalFloat < 0) {
+    components.negativeFloat = {
+      value: clamp((-milestone.totalFloat / DRI_CONFIG.negativeFloatHorizonDays) * 100),
+      weight: 0.3,
     };
   }
 
@@ -398,7 +439,14 @@ export function computeMilestoneDRI(
  */
 export function computeProjectDRI(
   results: { score: number; economicImpact?: number | null }[],
-): { score: number; dominant: number; contextual: number } {
+  /**
+   * mvp-3: pontos percentuais em que o realizado físico está abaixo do
+   * planejado na curva S (positivo = atrás). Entra com peso baixo
+   * (`curveDeviationWeight`) e só puxa para cima: estar adiantado não
+   * esconde uma restrição.
+   */
+  curveDeviationPP?: number | null,
+): { score: number; dominant: number; contextual: number; curve?: number } {
   if (results.length === 0) return { score: 0, dominant: 0, contextual: 0 };
 
   const dominant = Math.max(...results.map((r) => r.score));
@@ -412,8 +460,19 @@ export function computeProjectDRI(
         )
       : mean(results.map((r) => r.score));
 
+  const base = clamp(dominant * 0.7 + contextual * 0.3);
+  if (curveDeviationPP != null && curveDeviationPP > 0) {
+    const curve = clamp((curveDeviationPP / DRI_CONFIG.curveDeviationCapPP) * 100);
+    const w = DRI_CONFIG.curveDeviationWeight;
+    return {
+      score: Math.round(Math.max(base, base * (1 - w) + curve * w) * 10) / 10,
+      dominant: Math.round(dominant * 10) / 10,
+      contextual: Math.round(contextual * 10) / 10,
+      curve: Math.round(curve * 10) / 10,
+    };
+  }
   return {
-    score: Math.round(clamp(dominant * 0.7 + contextual * 0.3) * 10) / 10,
+    score: Math.round(base * 10) / 10,
     dominant: Math.round(dominant * 10) / 10,
     contextual: Math.round(contextual * 10) / 10,
   };
