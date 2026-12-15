@@ -5,7 +5,7 @@ import { useFormStatus } from "react-dom";
 import { Plus, X } from "lucide-react";
 import { createPackageAction, type PackageFormState } from "@/app/actions/packages";
 import { Button, Field, inputClass } from "@/components/ui";
-import { addBusinessDays, REVIEW_BUSINESS_DAYS } from "@/lib/business-days";
+import { clientReviewDue, type DeadlineRules } from "@/lib/deadline-settings";
 import { formatDate } from "@/lib/format";
 import type { MarcoOption } from "@/types/models";
 
@@ -26,9 +26,12 @@ function Submit() {
 export function PackageCreateForm({
   projectId,
   marcos,
+  rules,
 }: {
   projectId: string;
   marcos: MarcoOption[];
+  /** Prazo de análise e feriados do projeto (Prazos e avanço). */
+  rules?: DeadlineRules;
 }) {
   const [open, setOpen] = useState(false);
   const [state, action] = useActionState<PackageFormState, FormData>(createPackageAction, {});
@@ -41,7 +44,7 @@ export function PackageCreateForm({
   const [initialDate, setInitialDate] = useState("");
   const deadline =
     initialDate.length === 10
-      ? addBusinessDays(new Date(`${initialDate}T00:00:00.000Z`), REVIEW_BUSINESS_DAYS)
+      ? clientReviewDue(new Date(`${initialDate}T00:00:00.000Z`), rules)
       : null;
   const deadlineIso = deadline ? deadline.toISOString().slice(0, 10) : "";
 
@@ -104,7 +107,7 @@ export function PackageCreateForm({
             <Field label="Nome do pacote" hint="Ex.: Emissão R01 — Elétrica.">
               <input name="name" required className={inputClass} placeholder="Emissão R01 — Elétrica" />
             </Field>
-            <Field label="Data inicial" hint="Data do envio ao contratante. Prazo = data inicial + 5 dias úteis.">
+            <Field label="Data inicial" hint={`Data do envio ao contratante. Prazo = data inicial + ${rules?.clientReviewDays ?? 5} dias úteis.`}>
               <input
                 type="date"
                 required
@@ -121,7 +124,7 @@ export function PackageCreateForm({
                 {deadline ? formatDate(deadline) : "— (preencha a data inicial)"}
               </span>
               {deadline ? (
-                <span className="text-ink-faint"> · {REVIEW_BUSINESS_DAYS} dias úteis após a data inicial</span>
+                <span className="text-ink-faint"> · {rules?.clientReviewDays ?? 5} dias úteis após a data inicial</span>
               ) : null}
             </div>
 

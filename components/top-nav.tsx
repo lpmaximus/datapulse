@@ -106,6 +106,7 @@ const SECTIONS: NavSection[] = [
     title: "Administração",
     items: [
       { href: "/settings/registers", label: "Cadastros", icon: Database, roles: ["ADMIN", "MANAGER"] },
+      { href: "/settings/prazos", label: "Prazos e avanço", icon: CalendarClock, roles: ["ADMIN", "MANAGER"] },
       { href: "/users", label: "Usuários", icon: Users, roles: ["ADMIN"] },
       { href: "/settings/acc", label: "Integração ACC", icon: Plug, roles: ["ADMIN"] },
     ],

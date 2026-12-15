@@ -13,6 +13,7 @@ import { requireUser, canManageProjects } from "@/lib/authz";
 import { Card, SectionTitle, DRIBadge, Bar, Button, Field, inputClass, Empty } from "@/components/ui";
 import { ResizableTable, Th, Td } from "@/components/table-ui";
 import { DRITrendChart, type TrendPoint } from "@/components/dri-trend-chart";
+import { DocumentProgressSection } from "@/components/document-progress-section";
 import { GanttChart } from "@/components/gantt";
 import { GanttDateNav } from "@/components/gantt-date-nav";
 import {
@@ -246,6 +247,9 @@ export default async function ProjectPage({
               <Link href={`/projects/${project.id}/edit`}>
                 <Button variant="outline">Editar projeto</Button>
               </Link>
+              <Link href={`/projects/${project.id}/prazos`}>
+                <Button variant="outline">Prazos e avanço</Button>
+              </Link>
               <Link href={`/projects/${project.id}/import`}>
                 <Button variant="outline">Importar planilha</Button>
               </Link>
@@ -271,7 +275,7 @@ export default async function ProjectPage({
           </p>
         </Card>
         <Card>
-          <p className="text-xs uppercase tracking-wider text-ink-soft">Avanço físico</p>
+          <p className="text-xs uppercase tracking-wider text-ink-soft">Avanço das tarefas</p>
           <div className="mt-4">
             <ProgressBar value={progress} />
           </div>
@@ -334,6 +338,8 @@ export default async function ProjectPage({
           <DRITrendChart data={trend} />
         </Card>
       </section>
+
+      <DocumentProgressSection projectId={project.id} organizationId={user.organizationId} canConfigure={manage} />
 
       <section>
         <SectionTitle hint="Semanas · barra = início → prazo vigente">Linha do tempo</SectionTitle>

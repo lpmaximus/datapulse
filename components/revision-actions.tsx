@@ -14,7 +14,7 @@ import {
 import { Button, Field, inputClass } from "@/components/ui";
 import { CLIENT_OPINION_GROUP, localDay, type AnalysisCodeLike } from "@/lib/documents";
 import { MODE_LABEL, modeNeedsReason, type NewRevisionMode } from "@/lib/revision-lifecycle";
-import { reviewDueDate } from "@/lib/business-days";
+import { clientReviewDue, type DeadlineRules } from "@/lib/deadline-settings";
 
 /** Campo de data da ação: padrão hoje, sem datas futuras. */
 function ActionDateField({
@@ -42,10 +42,10 @@ function ActionDateField({
   );
 }
 
-/** AAAA-MM-DD do envio + 5 dias úteis (mesma regra do servidor). */
-function reviewDueFrom(day: string): string | null {
+/** AAAA-MM-DD do envio + prazo de análise do projeto (mesma regra do servidor). */
+function reviewDueFrom(day: string, rules?: DeadlineRules): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  return reviewDueDate(new Date(day + "T00:00:00.000Z")).toISOString().slice(0, 10);
+  return clientReviewDue(new Date(day + "T00:00:00.000Z"), rules).toISOString().slice(0, 10);
 }
 import { PackageSelect } from "@/components/package-select";
 import type { PackageOption, UserOption } from "@/types/models";
@@ -85,8 +85,11 @@ export function SubmitRevisionForm({
   canEditDueAt,
   packages,
   issueTypes = [],
+  rules,
 }: {
   revisionId: string;
+  /** Prazo de análise e feriados do projeto (Prazos e avanço). */
+  rules?: DeadlineRules;
   specialists: UserOption[];
   /** Tipos de emissão do cliente que valem para esta revisão. Vazio = não exigido. */
   issueTypes?: { id: string; label: string; closesDocument: boolean }[];
@@ -116,7 +119,7 @@ export function SubmitRevisionForm({
         hint="Data em que o documento foi de fato enviado para análise. Pode ser passada, para documentos já enviados antes do cadastro."
         onChange={(day) => {
           if (dueTouched) return;
-          const next = reviewDueFrom(day);
+          const next = reviewDueFrom(day, rules);
           if (next) setDueAt(next);
         }}
       />
@@ -162,8 +165,8 @@ export function SubmitRevisionForm({
         label="Prazo para a análise"
         hint={
           canEditDueAt
-            ? "Padrão: data de envio + 5 dias úteis. Altere só em caso de exceção."
-            : "Data de envio + 5 dias úteis. Só o gerente altera."
+            ? `Padrão: data de envio + ${rules?.clientReviewDays ?? 5} dias úteis (prazo do projeto). Altere só em caso de exceção.`
+            : `Data de envio + ${rules?.clientReviewDays ?? 5} dias úteis. Só o gerente altera.`
         }
       >
         <input
@@ -252,8 +255,11 @@ export function NewRevisionForm({
   suggestedName,
   packages,
   modes = ["NORMAL"],
+  defaultProductionDueAt,
 }: {
   documentId: string;
+  /** Sugestão de prazo de produção: devolução + prazo de reemissão do projeto. */
+  defaultProductionDueAt?: string;
   suggestedName: string;
   packages: PackageOption[];
   /** Como a revisão pode nascer, pelo desfecho da anterior (o primeiro é o padrão). */
@@ -310,8 +316,15 @@ export function NewRevisionForm({
         <PackageSelect packages={packages} className={inputClass} required={false} />
       </Field>
 
-      <Field label="Prazo de produção" hint="Só para revisão em produção (sem pacote).">
-        <input type="date" name="dueAt" className={inputClass} />
+      <Field
+        label="Prazo de produção"
+        hint={
+          defaultProductionDueAt
+            ? "Só para revisão em produção (sem pacote). Sugerido: devolução + prazo de reemissão do projeto; pode alterar."
+            : "Só para revisão em produção (sem pacote)."
+        }
+      >
+        <input type="date" name="dueAt" defaultValue={defaultProductionDueAt} className={inputClass} />
       </Field>
 
       <Field label="Emitida em">

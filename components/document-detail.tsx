@@ -44,7 +44,8 @@ import {
   type DocumentStatus,
 } from "@/lib/documents";
 import { formatDate } from "@/lib/format";
-import { reviewDueDate } from "@/lib/business-days";
+import { clientReviewDue, reissueDue, rulesOf } from "@/lib/deadline-settings";
+import { loadDeadlineSettings } from "@/lib/server/deadline-settings";
 import { currentAnalystId } from "@/lib/delegation";
 import { canAttachRevisionFile, canRemoveRevisionFile, type RevisionFileRole } from "@/lib/revision-files";
 import { RevisionFileControl } from "@/components/revision-file-control";
@@ -214,6 +215,7 @@ export async function DocumentDetail({
     : [];
 
   const packages = await loadPackageOptions(user.organizationId, doc.project.id);
+  const deadlineRules = rulesOf(await loadDeadlineSettings(user.organizationId, doc.project.id));
 
   // Avanço da produção: histórico da revisão vigente enquanto ela é elaborada.
   const inProduction = doc.revisions[0] ? isInProduction(doc.revisions[0]) : false;
@@ -953,14 +955,15 @@ export async function DocumentDetail({
                   specialists={specialists}
                   defaultDueAt={(
                     current.milestone
-                      ? current.dueAt ?? reviewDueDate(current.issuedAt ?? new Date())
-                      : reviewDueDate(new Date())
+                      ? current.dueAt ?? clientReviewDue(current.issuedAt ?? new Date(), deadlineRules)
+                      : clientReviewDue(new Date(), deadlineRules)
                   )
                     .toISOString()
                     .slice(0, 10)}
                   canEditDueAt={canManageProjects(user)}
                   packages={current.milestone ? undefined : packages}
                   issueTypes={issueTypeOptions}
+                  rules={deadlineRules}
                 />
               </Card>
             </div>
@@ -985,6 +988,9 @@ export async function DocumentDetail({
                     documentId={doc.id}
                     suggestedName={suggestRevision([...doc.revisions].reverse()).name}
                     packages={packages}
+                    defaultProductionDueAt={
+                      reissueDue(current?.analyzedAt ?? null, deadlineRules)?.toISOString().slice(0, 10)
+                    }
                     modes={nextRevisionModes(
                       current
                         ? {

@@ -223,7 +223,7 @@ export function DocumentCreateForm({
           </Field>
           <Field
             label="Prazo"
-            hint="Sem pacote: prazo para concluir a produção. Com pacote: prazo da 1ª análise (em branco, envio + 5 dias úteis)."
+            hint="Sem pacote: prazo para concluir a produção. Com pacote: prazo da 1ª análise (em branco, envio + prazo de análise do projeto)."
           >
             <input type="date" name="dueAt" className={inputClass} />
           </Field>

@@ -34,6 +34,18 @@ model Organization {
   /// (WORKSPACE_QUOTA_MB, ver lib/files.ts).
   storageQuotaMb Int?
 
+  /// Prazos e avanço (padrão da organização; o projeto pode sobrescrever).
+  /// Prazo de análise do cliente, em dias úteis após o envio.
+  clientReviewDays  Int     @default(5)
+  /// Prazo de reemissão da projetista, em dias úteis após a devolução. Nulo = sem sugestão.
+  reissueDays       Int?
+  /// Avanço físico do marco "Emitiu" (1ª emissão), em %. "Aprovou" completa 100%.
+  issuedProgressPct Int     @default(55)
+  /// HH por A1 equivalente.
+  hhPerA1           Decimal @default(24) @db.Decimal(8, 2)
+  /// Considerar feriados no cálculo de dias úteis.
+  considerHolidays  Boolean @default(false)
+
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -52,6 +64,7 @@ model Organization {
   accConnections AccConnection[]
   projectFiles   ProjectFile[]
   members        OrganizationMember[]
+  holidays       Holiday[]
   sessions       Session[]
   measurements   Measurement[]
 }
@@ -104,6 +117,14 @@ model Project {
   /// Valor do A1 equivalente acertado com o contratante (R$ por A1). Base da
   /// medição: valor do item = A1 equivalente × % medido × este valor.
   a1Price       Decimal? @db.Decimal(18, 2)
+
+  /// Prazos e avanço do projeto. Nulo = herda da organização.
+  clientReviewDays  Int?
+  reissueDays       Int?
+  issuedProgressPct Int?
+  hhPerA1           Decimal? @db.Decimal(8, 2)
+  considerHolidays  Boolean?
+  holidays          Holiday[]
   /// Nº do serviço e SE/OSG no sistema do contratante — colunas do BM.
   serviceNumber String?
   seOsg         String?
@@ -2002,4 +2023,23 @@ model SystemSetting {
   noticeEndsAt   DateTime?
 
   updatedAt DateTime @updatedAt
+}
+
+/// Feriado/dia não útil. Sem projeto = calendário da organização. Com projeto:
+/// dia acrescentado ao calendário do projeto, ou (excluded) um feriado da
+/// organização que o projeto não considera.
+model Holiday {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  projectId      String?
+  project        Project?     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  date     DateTime @db.Date
+  name     String
+  excluded Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@index([organizationId, projectId])
 }
