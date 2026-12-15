@@ -5,9 +5,8 @@ import { Plus } from "lucide-react";
 import { createRequest, type RequestFormState } from "@/app/actions/requests";
 import {
   AddRowTrigger,
-  EntryAddButton,
+  EntryActions,
   EntryBlank,
-  EntryCancel,
   EntryCell,
   EntryFeedback,
   cellInput,
@@ -93,13 +92,9 @@ function RequestEntryRow({
           <input form={formId} type="date" name="dueAt" aria-label="Prazo" className={cellInput} />
         </EntryCell>
         {showLink ? <EntryBlank /> : null}
-        <EntryCell>
-          <div className="flex items-center">
-            <EntryAddButton formId={formId} pending={pending} label="" />
-            <EntryCancel onClick={onClose} />
-          </div>
-        </EntryCell>
+        <EntryCell />
       </tr>
+      <EntryActions formId={formId} pending={pending} onCancel={onClose} />
       <EntryFeedback error={state.error} />
     </>
   );

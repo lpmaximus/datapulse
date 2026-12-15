@@ -5,9 +5,8 @@ import { Plus } from "lucide-react";
 import { createDocument, type DocumentFormState } from "@/app/actions/documents";
 import {
   AddRowTrigger,
-  EntryAddButton,
+  EntryActions,
   EntryBlank,
-  EntryCancel,
   EntryCell,
   EntryFeedback,
   cellInput,
@@ -162,7 +161,7 @@ function DocumentEntryRow({
               name="sheetFormat"
               defaultValue=""
               aria-label="Formato da folha"
-              className={cellInput + " min-w-0 flex-1"}
+              className={cellInput + " min-w-[72px] flex-1"}
             >
               <option value="">—</option>
               {SHEET_FORMATS.map((f) => (
@@ -171,7 +170,7 @@ function DocumentEntryRow({
                 </option>
               ))}
             </select>
-            <span className="px-1 text-xs text-ink-faint" aria-hidden>
+            <span className="shrink-0 px-1.5 text-sm text-ink-faint" aria-hidden>
               ×
             </span>
             <input
@@ -183,7 +182,7 @@ function DocumentEntryRow({
               defaultValue={1}
               aria-label="Quantidade de folhas"
               title="Quantidade de folhas"
-              className={cellInput + " w-16! shrink-0 text-center tabular-nums"}
+              className={cellInput + " w-24! min-w-[72px] shrink-0 text-center tabular-nums"}
             />
           </div>
         </EntryCell>
@@ -212,21 +211,17 @@ function DocumentEntryRow({
         <EntryBlank />
 
         <EntryCell>
-          <div className="flex items-center">
-            <input
-              form={formId}
-              type="date"
-              name="dueAt"
-              aria-label="Prazo (produção, se sem pacote; 1ª análise, se no pacote)"
-              className={cellInput + " w-36! shrink-0"}
-            />
-            <EntryAddButton formId={formId} pending={pending} label="" />
-          </div>
+          <input
+            form={formId}
+            type="date"
+            name="dueAt"
+            aria-label="Prazo (produção, se sem pacote; 1ª análise, se no pacote)"
+            className={cellInput}
+          />
         </EntryCell>
-        <EntryCell className="w-10">
-          <EntryCancel onClick={onClose} />
-        </EntryCell>
+        <EntryCell />
       </tr>
+      <EntryActions formId={formId} pending={pending} onCancel={onClose} />
       <EntryFeedback error={state.error} />
     </>
   );
