@@ -16,6 +16,7 @@ import { documentSearchFilter } from "@/lib/documents";
 import { loadMarcoOptions, loadPackageList, loadPackageOptions } from "@/lib/server/package-options";
 import { PackageCreateForm } from "@/components/package-create-form";
 import { PackageList } from "@/components/package-list";
+import { DocumentListImport } from "@/components/document-list-import";
 import type {
   DocumentTableRow,
   UserOption,
@@ -111,6 +112,7 @@ export default async function ProjectDocumentsPage({
           <>
             <PackageCreateForm projectId={id} marcos={marcos} />
             <PackageList packages={packageList} />
+            <DocumentListImport projectId={id} />
           </>
         ) : null}
 

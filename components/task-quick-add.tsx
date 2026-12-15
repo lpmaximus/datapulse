@@ -6,9 +6,8 @@ import { createTask, type TaskFormState } from "@/app/actions/tasks";
 import { PRIORITY_LABEL } from "@/lib/tasks";
 import {
   AddRowTrigger,
-  EntryAddButton,
+  EntryActions,
   EntryBlank,
-  EntryCancel,
   EntryCell,
   EntryFeedback,
   cellInput,
@@ -118,13 +117,10 @@ function TaskEntryRow({
             className={cellInput + " text-right"}
           />
         </EntryCell>
-        <EntryCell>
-          <EntryAddButton formId={formId} pending={pending} label="" />
-        </EntryCell>
-        <EntryCell className="w-10">
-          <EntryCancel onClick={onClose} />
-        </EntryCell>
+        <EntryCell />
+        <EntryCell />
       </tr>
+      <EntryActions formId={formId} pending={pending} onCancel={onClose} />
       <EntryFeedback error={state.error} />
     </>
   );

@@ -203,20 +203,20 @@ function BoardGroup({
           <ResizableTable id="documents-board" className="w-full border-collapse border-y border-line">
             <thead className="bg-surface">
               <tr>
-                <Th className="w-10 pl-4">
+                <Th className="w-10 pl-4" resizable={false}>
                   <RowCheckbox />
                 </Th>
                 <Th className="min-w-[260px]">Documento</Th>
                 {showProject ? <Th className="min-w-[160px]">Projeto</Th> : null}
                 <Th>Disciplina</Th>
-                <Th>Formato</Th>
+                <Th className="min-w-[220px]">Formato</Th>
                 <Th>Rev.</Th>
                 <Th className="w-[140px]">Status</Th>
                 <Th>Parecer</Th>
                 <Th className="min-w-[150px]">Responsável</Th>
                 <Th align="right">Revisões</Th>
-                <Th className="w-[130px]">Prazo</Th>
-                <Th className="w-10">
+                <Th className="w-[140px]">Prazo</Th>
+                <Th className="w-12" resizable={false}>
                   <span className="sr-only">Excluir</span>
                 </Th>
               </tr>
@@ -467,7 +467,7 @@ function DocumentRow({
           </span>
         </span>
       </Td>
-      <Td className="w-10 text-center">
+      <Td className="w-12 text-center">
         {canDelete ? (
           <DeleteButton
             compact

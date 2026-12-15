@@ -35,7 +35,7 @@ export function EntryBlank() {
 export function EntryAddButton({
   formId,
   pending,
-  label = "Adicionar",
+  label = "Cadastrar",
 }: {
   formId: string;
   pending: boolean;
@@ -47,11 +47,56 @@ export function EntryAddButton({
       form={formId}
       disabled={pending}
       title="Adicionar (Enter)"
-      className="flex w-full items-center justify-center gap-1 px-3 py-2 text-sm font-medium text-accent hover:bg-accent-soft/50 disabled:opacity-50"
+      className="m-1 flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
     >
       <Plus size={14} />
       {pending ? "…" : label}
     </button>
+  );
+}
+
+/**
+ * Barra de ações da linha de entrada, numa linha própria logo abaixo dela e
+ * ocupando a largura toda da tabela. Fica fora das colunas de propósito: as
+ * larguras de coluna são travadas (e lembradas) pelo ResizableTable, e botão
+ * dentro de uma coluna estreita acabava cortado ou espremido sobre o campo.
+ */
+export function EntryActions({
+  formId,
+  pending,
+  onCancel,
+  submitLabel = "Cadastrar",
+}: {
+  formId: string;
+  pending: boolean;
+  onCancel: () => void;
+  submitLabel?: string;
+}) {
+  return (
+    <tr className="border-b border-line bg-accent-soft/20">
+      <td colSpan={99} className="px-3 py-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="submit"
+            form={formId}
+            disabled={pending}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium text-white shadow-xs hover:opacity-90 disabled:opacity-50"
+          >
+            <Plus size={15} />
+            {pending ? "Gravando…" : submitLabel}
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-sm text-ink-soft hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+          >
+            <X size={15} />
+            Cancelar
+          </button>
+          <span className="ml-2 text-xs text-ink-faint">Enter grava · Esc cancela</span>
+        </div>
+      </td>
+    </tr>
   );
 }
 
@@ -98,7 +143,7 @@ export function EntryCancel({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       title="Cancelar (Esc)"
       aria-label="Cancelar"
-      className="flex w-full items-center justify-center px-2 py-2 text-ink-faint hover:text-red-700"
+      className="m-1 mx-auto flex h-8 w-8 items-center justify-center rounded-md border border-line text-ink-soft hover:border-red-300 hover:bg-red-50 hover:text-red-700"
     >
       <X size={15} />
     </button>
