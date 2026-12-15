@@ -89,8 +89,12 @@ function toGridEdit(raw: RawEdit): GridEdit | string {
   }
 }
 
-async function guard(projectId: string) {
+const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length < 100;
+
+async function guard(projectId: unknown) {
   const me = await requireRole(["ADMIN", "MANAGER"]);
+  // Id ausente nunca chega ao Prisma (`id: undefined` = sem filtro).
+  if (!isId(projectId)) return { me, error: "Projeto não identificado." };
   if (!(await projectIsWritable(projectId, me.organizationId))) return { me, error: READONLY_MESSAGE };
   return { me, error: null as string | null };
 }
@@ -114,8 +118,10 @@ export async function scheduleEdit(input: {
   apply?: boolean;
   reason?: string | null;
 }): Promise<SchedulePreviewDTO> {
+  if (!input || typeof input !== "object") return { error: "Requisição inválida." };
   const { me, error } = await guard(input.projectId);
   if (error) return { error };
+  if (input.rowId != null && !isId(input.rowId)) return { error: "Linha inválida." };
   const ctx = await loadScheduleContext(input.projectId, me.organizationId);
   if (!ctx) return { error: "Projeto não encontrado." };
 
@@ -162,9 +168,11 @@ export async function addScheduleRow(input: {
   kind: "TASK" | "MILESTONE";
   durationDays?: number | null;
 }): Promise<{ error?: string; id?: string }> {
+  if (!input || typeof input !== "object") return { error: "Requisição inválida." };
   const { error } = await guard(input.projectId);
   if (error) return { error };
-  const name = input.name.trim();
+  if (input.afterId != null && !isId(input.afterId)) return { error: "Linha inválida." };
+  const name = String(input.name ?? "").trim();
   if (!name) return { error: "Informe o nome." };
   const after = input.afterId
     ? await prisma.milestone.findFirst({ where: { id: input.afterId, projectId: input.projectId }, select: { parentId: true, sortOrder: true } })
@@ -181,7 +189,7 @@ export async function addScheduleRow(input: {
     data: {
       projectId: input.projectId,
       name,
-      kind: input.kind,
+      kind: input.kind === "MILESTONE" ? "MILESTONE" : "TASK",
       parentId,
       sortOrder,
       scheduleMode: "AUTO",
@@ -200,8 +208,11 @@ export async function linkDocumentsToActivity(input: {
   taskId: string | null;
   documentIds: string[];
 }): Promise<{ error?: string; ok?: boolean }> {
+  if (!input || typeof input !== "object") return { error: "Requisição inválida." };
   const { me, error } = await guard(input.projectId);
   if (error) return { error };
+  if (input.taskId != null && !isId(input.taskId)) return { error: "Atividade inválida." };
+  if (!Array.isArray(input.documentIds) || !input.documentIds.every(isId)) return { error: "Documentos inválidos." };
   if (input.taskId) {
     const task = await prisma.milestone.findFirst({ where: { id: input.taskId, projectId: input.projectId }, select: { id: true } });
     if (!task) return { error: "Atividade não encontrada." };

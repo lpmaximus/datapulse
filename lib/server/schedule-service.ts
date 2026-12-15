@@ -51,12 +51,16 @@ export interface ScheduleContext {
 
 const num = (v: unknown) => (v == null ? null : Number(v));
 
-export async function loadScheduleContext(projectId: string, organizationId: string): Promise<ScheduleContext | null> {
+export async function loadScheduleContext(rawProjectId: string, organizationId: string): Promise<ScheduleContext | null> {
+  // Sem id válido não há consulta: `where: { id: undefined }` no Prisma
+  // significaria "qualquer projeto".
+  if (typeof rawProjectId !== "string" || !rawProjectId || typeof organizationId !== "string" || !organizationId) return null;
   const project = await prisma.project.findFirst({
-    where: { id: projectId, organizationId },
+    where: { id: rawProjectId, organizationId },
     select: { id: true, startsAt: true, createdAt: true },
   });
   if (!project) return null;
+  const projectId = project.id;
   const [settings, tasks, deps, docs] = await Promise.all([
     loadDeadlineSettings(organizationId, projectId),
     prisma.milestone.findMany({
@@ -410,6 +414,7 @@ export async function syncActivitiesFromDocuments(projectId: string, organizatio
 
 /** Depois de um evento de documento (envio, parecer, cancelamento): atualiza a atividade dele. */
 export async function syncActivityOfDocument(documentId: string): Promise<void> {
+  if (typeof documentId !== "string" || !documentId) return;
   const doc = await prisma.document.findUnique({
     where: { id: documentId },
     select: { scheduleTaskId: true, projectId: true, project: { select: { organizationId: true } } },
