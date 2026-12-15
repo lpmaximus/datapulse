@@ -253,6 +253,9 @@ export default async function ProjectPage({
               <Link href={`/projects/${project.id}/cronograma`}>
                 <Button variant="outline">Cronograma</Button>
               </Link>
+              <Link href={`/projects/${project.id}/controle`}>
+                <Button variant="outline">Controle de prazos</Button>
+              </Link>
               <Link href={`/projects/${project.id}/prazos`}>
                 <Button variant="outline">Prazos e avanço</Button>
               </Link>

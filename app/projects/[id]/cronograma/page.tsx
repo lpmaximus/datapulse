@@ -113,7 +113,8 @@ export default async function SchedulePage({ params }: { params: Promise<{ id: s
           Edite direto na grade, como no Project: duração, início, término, predecessoras (ex.: 3, 3TI+2, 5II), pessoas e
           HH. Atividade automática é posicionada pelas predecessoras; manual fica nas datas digitadas. Antes de gravar, o
           sistema mostra o que se move. Calendário e HH por A1:{" "}
-          <Link href={`/projects/${id}/prazos`} className="text-accent hover:underline">Prazos e avanço</Link>.
+          <Link href={`/projects/${id}/prazos`} className="text-accent hover:underline">Prazos e avanço</Link>. Curva S e
+          linha de base: <Link href={`/projects/${id}/controle`} className="text-accent hover:underline">Controle de prazos</Link>.
         </p>
       </section>
       <ReadOnlyBanner status={project.status} />
