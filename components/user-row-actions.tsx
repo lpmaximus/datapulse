@@ -17,6 +17,7 @@ const DEFAULT_ROLE_LABEL: Record<RoleValue, string> = {
   MANAGER: "Gerente",
   SPECIALIST: "Especialista",
   EXECUTIVE: "Executivo",
+  PLANNING: "Planejamento",
   EXTERNAL: "Terceirizado / Projetista",
 };
 
@@ -53,6 +54,7 @@ export function RoleSelect({
         <option value="MANAGER">{roleLabel.MANAGER}</option>
         <option value="SPECIALIST">{roleLabel.SPECIALIST}</option>
         <option value="EXECUTIVE">{roleLabel.EXECUTIVE}</option>
+        <option value="PLANNING">{roleLabel.PLANNING}</option>
         <option value="EXTERNAL">{roleLabel.EXTERNAL}</option>
       </select>
     </form>

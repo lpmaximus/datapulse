@@ -11,8 +11,8 @@ test("ADMIN e MANAGER veem a organização inteira", () => {
   }
 });
 
-test("ESPECIALISTA e EXECUTIVO só veem projetos com vínculo", () => {
-  for (const role of ["SPECIALIST", "EXECUTIVE"]) {
+test("ESPECIALISTA, EXECUTIVO e PLANEJAMENTO só veem projetos com vínculo", () => {
+  for (const role of ["SPECIALIST", "EXECUTIVE", "PLANNING"]) {
     const where = projectVisibility(u(role));
     assert.equal(where.organizationId, "org1");
     assert.ok(Array.isArray(where.OR) && where.OR.length >= 4);
@@ -46,13 +46,14 @@ test("destinatário de delegação pendente enxerga o projeto", () => {
 });
 
 test("o filtro de organização nunca some", () => {
-  for (const role of ["ADMIN", "MANAGER", "SPECIALIST", "EXECUTIVE"]) {
+  for (const role of ["ADMIN", "MANAGER", "SPECIALIST", "EXECUTIVE", "PLANNING"]) {
     assert.equal(projectVisibility(u(role)).organizationId, "org1");
   }
 });
 
-test("Executivo não grava", () => {
+test("Executivo e Planejamento não gravam de forma geral", () => {
   assert.equal(canWrite({ role: "EXECUTIVE" }), false);
+  assert.equal(canWrite({ role: "PLANNING" }), false);
   for (const role of ["ADMIN", "MANAGER", "SPECIALIST"]) assert.equal(canWrite({ role }), true);
 });
 

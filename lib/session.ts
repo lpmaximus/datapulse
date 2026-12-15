@@ -64,7 +64,7 @@ export interface SessionUser {
   id: string;
   name: string;
   email: string;
-  role: "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE";
+  role: "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE" | "PLANNING";
   functionName: string | null;
   mustChangePassword: boolean;
   /// Ainda não aceitou a versão vigente dos Termos/Privacidade (lib/legal.ts).

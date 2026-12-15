@@ -3,13 +3,14 @@ import type { Prisma } from "@prisma/client";
 /**
  * Quais projetos cada papel enxerga. Função pura (sem banco) para ser testada.
  *
- * ADMIN e MANAGER veem a carteira inteira da organização. Especialista e
- * Executivo só veem projeto em que são gerente, membro alocado, responsável
- * por alguma tarefa, dono de alguma solicitação, responsável por algum
- * documento, especialista designado para analisar alguma revisão ou
- * destinatário de uma delegação de análise pendente. Fora
- * disso o projeto "não existe" para eles — os filtros abaixo entram na
- * própria consulta, então um id colado na URL dá "não encontrado".
+ * ADMIN e MANAGER veem a carteira inteira da organização. Especialista,
+ * Executivo e Planejamento só veem projeto em que são gerente, membro alocado
+ * (`ProjectMember` — é assim que o Planejamento é colocado num projeto),
+ * responsável por alguma tarefa, dono de alguma solicitação, responsável por
+ * algum documento, especialista designado para analisar alguma revisão ou
+ * destinatário de uma delegação de análise pendente. Fora disso o projeto
+ * "não existe" para eles — os filtros abaixo entram na própria consulta,
+ * então um id colado na URL dá "não encontrado".
  */
 export function projectVisibility(user: {
   id: string;
@@ -46,7 +47,11 @@ export function projectVisibility(user: {
   };
 }
 
-/** Executivo só lê: nenhuma ação de gravação. */
+/**
+ * Executivo só lê: nenhuma ação de gravação. Planejamento também não — a
+ * escrita dele é só no módulo de prazos (`requireRole` com PLANNING em
+ * schedule.ts/baseline.ts/msproject.ts), não uma permissão geral.
+ */
 export function canWrite(user: { role: string }): boolean {
-  return user.role !== "EXECUTIVE";
+  return user.role !== "EXECUTIVE" && user.role !== "PLANNING";
 }

@@ -4,17 +4,17 @@
  *
  * Uso:
  *   npx tsx scripts/add-workspace-member.ts "IDG Engenharia" pessoa@email.com MANAGER
- * Papéis: ADMIN | MANAGER | SPECIALIST | EXECUTIVE
+ * Papéis: ADMIN | MANAGER | SPECIALIST | EXECUTIVE | PLANNING
  */
 import { prisma } from "../lib/prisma";
 
-const ROLES = ["ADMIN", "MANAGER", "SPECIALIST", "EXECUTIVE"] as const;
+const ROLES = ["ADMIN", "MANAGER", "SPECIALIST", "EXECUTIVE", "PLANNING"] as const;
 
 async function main() {
   const [orgName, emailRaw, roleRaw = "SPECIALIST"] = process.argv.slice(2);
   const role = roleRaw.toUpperCase() as (typeof ROLES)[number];
   if (!orgName || !emailRaw || !ROLES.includes(role)) {
-    console.error('Uso: npx tsx scripts/add-workspace-member.ts "Workspace" email@exemplo.com [ADMIN|MANAGER|SPECIALIST|EXECUTIVE]');
+    console.error('Uso: npx tsx scripts/add-workspace-member.ts "Workspace" email@exemplo.com [ADMIN|MANAGER|SPECIALIST|EXECUTIVE|PLANNING]');
     process.exit(1);
   }
   const org = await prisma.organization.findUnique({ where: { name: orgName } });

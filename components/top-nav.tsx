@@ -34,7 +34,7 @@ import { WorkspaceBadge } from "@/components/workspace-badge";
 export interface NavUser {
   name: string;
   email: string;
-  role: "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE";
+  role: "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE" | "PLANNING";
   organizationName?: string;
   canSwitchWorkspace?: boolean;
 }

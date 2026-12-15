@@ -13,7 +13,7 @@ export interface BaselineState {
 
 /** Salva uma nova linha de base (LB0 sem motivo; a partir da LB1, motivo obrigatório). */
 export async function saveBaselineAction(_p: BaselineState, fd: FormData): Promise<BaselineState> {
-  const me = await requireRole(["ADMIN", "MANAGER"]);
+  const me = await requireRole(["ADMIN", "MANAGER", "PLANNING"]);
   const projectId = String(fd.get("projectId") ?? "").trim();
   if (!projectId) return { error: "Projeto não identificado." };
   if (!(await projectIsWritable(projectId, me.organizationId))) return { error: READONLY_MESSAGE };
