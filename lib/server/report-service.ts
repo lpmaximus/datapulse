@@ -450,12 +450,19 @@ export async function loadReportDocumentList(
   ids: string[],
 ): Promise<DocumentTableRow[]> {
   if (ids.length === 0) return [];
-  const rows = await prisma.document.findMany({
+  // Anotado na atribuição (mesmo padrão de app/documents/page.tsx) — um type
+  // predicate aqui falha o tsc: o tipo exato do Prisma (productionProgress
+  // obrigatório) não é atribuível a `DocumentTableRow` (productionProgress
+  // opcional) nessa direção, só na direção inversa, que é a que importa.
+  const rows: DocumentTableRow[] = await prisma.document.findMany({
     where: { id: { in: ids }, project: projectVisibility(user) },
     select: DOCUMENT_SELECT,
   });
   const byId = new Map(rows.map((r) => [r.id, r]));
-  return ids
-    .map((id) => byId.get(id))
-    .filter((r): r is DocumentTableRow => r != null);
+  const ordered: DocumentTableRow[] = [];
+  for (const id of ids) {
+    const row = byId.get(id);
+    if (row) ordered.push(row);
+  }
+  return ordered;
 }
