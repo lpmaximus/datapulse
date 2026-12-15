@@ -367,13 +367,50 @@ export function Td({
   );
 }
 
-export function RowCheckbox() {
-  // Decorativo no MVP: seleção em massa fica para quando houver ação em lote
-  // (ex.: pausar vários projetos). A caixa já existe para não redesenhar a
-  // tabela quando essa ação chegar.
+/**
+ * Checkbox de linha/cabeçalho. Sem `onChange` fica decorativa (uso original:
+ * seleção em massa para quando houver ação em lote, ex. pausar vários
+ * projetos — a caixa já existia para não redesenhar a tabela quando essa
+ * ação chegasse). Com `onChange`, fica controlada: usada pela seleção em
+ * massa de `document-board.tsx` ("Imprimir lista").
+ */
+export function RowCheckbox({
+  checked,
+  indeterminate = false,
+  onChange,
+  ariaLabel,
+}: {
+  checked?: boolean;
+  /** Cabeçalho "selecionar todos" quando só parte das linhas está marcada. */
+  indeterminate?: boolean;
+  onChange?: (checked: boolean) => void;
+  ariaLabel?: string;
+} = {}) {
+  const ref = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+
+  if (onChange) {
+    return (
+      <input
+        ref={ref}
+        type="checkbox"
+        aria-label={ariaLabel}
+        checked={checked ?? false}
+        onChange={(e) => onChange(e.target.checked)}
+        onClick={(e) => e.stopPropagation()}
+        className="h-3.5 w-3.5 rounded-[4px] border-line-strong accent-[#2563eb]"
+      />
+    );
+  }
+
   return (
     <input
+      ref={ref}
       type="checkbox"
+      aria-label={ariaLabel}
       onClick={(e) => e.stopPropagation()}
       className="h-3.5 w-3.5 rounded-[4px] border-line-strong accent-[#2563eb]"
     />

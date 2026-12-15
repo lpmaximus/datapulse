@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import clsx from "clsx";
-import { AlertCircle, Check, ChevronDown } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Printer, X } from "lucide-react";
 import { ResizableTable, Th, Td, RowCheckbox } from "@/components/table-ui";
 import { DocumentQuickAdd, type DocumentQuickAddConfig } from "@/components/document-quick-add";
 import { DeleteButton } from "@/components/delete-button";
@@ -82,21 +82,83 @@ export function DocumentBoard({
     },
   ];
 
+  // Seleção em massa: decorativa até aqui (RowCheckbox sem estado). Única
+  // ação em lote por enquanto é imprimir a lista dos selecionados — por isso
+  // o estado mora no quadro inteiro (as duas tabelas, Em andamento e
+  // Concluídos, somam para o mesmo PDF), não em cada BoardGroup.
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const validIds = useMemo(() => new Set(documents.map((d) => d.id)), [documents]);
+
+  function toggleOne(id: string, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function toggleMany(ids: string[], checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }
+
+  // Busca/filtro troca a lista de documentos sob o mesmo componente — tira
+  // da seleção quem saiu da lista, para o contador e o PDF não mentirem.
+  const selectedHere = [...selected].filter((id) => validIds.has(id));
+
   return (
-    <div className="space-y-8 py-2">
-      {groups
-        // O grupo de concluídos vazio só ocupa espaço; o de andamento fica
-        // sempre, porque é onde o cadastro direto aparece.
-        .filter((g) => g.key === "open" || g.rows.length > 0)
-        .map((g) => (
-          <BoardGroup
-            key={g.key}
-            group={g}
-            showProject={showProject}
-            quickAdd={g.key === "open" ? quickAdd : undefined}
-            canDelete={canDelete}
-          />
-        ))}
+    <div className="space-y-3 py-2">
+      {selectedHere.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent/5 px-3 py-2 text-sm">
+          <span className="font-medium text-ink">
+            {selectedHere.length} documento{selectedHere.length === 1 ? "" : "s"} selecionado
+            {selectedHere.length === 1 ? "" : "s"}
+          </span>
+          <a
+            href={`/api/reports/documents?ids=${selectedHere.join(",")}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-md bg-ink px-2.5 py-1 text-xs font-medium text-white hover:bg-ink/90"
+          >
+            <Printer size={13} />
+            Imprimir lista
+          </a>
+          <button
+            type="button"
+            onClick={() => setSelected(new Set())}
+            className="inline-flex items-center gap-1 text-xs text-ink-faint hover:text-ink"
+          >
+            <X size={13} />
+            Limpar seleção
+          </button>
+        </div>
+      ) : null}
+
+      <div className="space-y-8">
+        {groups
+          // O grupo de concluídos vazio só ocupa espaço; o de andamento fica
+          // sempre, porque é onde o cadastro direto aparece.
+          .filter((g) => g.key === "open" || g.rows.length > 0)
+          .map((g) => (
+            <BoardGroup
+              key={g.key}
+              group={g}
+              showProject={showProject}
+              quickAdd={g.key === "open" ? quickAdd : undefined}
+              canDelete={canDelete}
+              selected={selected}
+              onToggleOne={toggleOne}
+              onToggleMany={toggleMany}
+            />
+          ))}
+      </div>
     </div>
   );
 }
@@ -133,11 +195,17 @@ function BoardGroup({
   showProject,
   quickAdd,
   canDelete,
+  selected,
+  onToggleOne,
+  onToggleMany,
 }: {
   group: Group;
   showProject: boolean;
   quickAdd?: DocumentQuickAddConfig;
   canDelete: boolean;
+  selected: Set<string>;
+  onToggleOne: (id: string, checked: boolean) => void;
+  onToggleMany: (ids: string[], checked: boolean) => void;
 }) {
   const [open, setOpen] = useState(true);
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(() => new Set());
@@ -174,6 +242,13 @@ function BoardGroup({
   // Colunas antes de "Formato": seleção, documento, [projeto], disciplina.
   const colsBeforeFormat = showProject ? 4 : 3;
 
+  // "Selecionar todos" marca/desmarca as linhas desta tabela (este grupo —
+  // Em andamento ou Concluídos tem cada um a sua), não o quadro inteiro.
+  const groupIds = group.rows.map((d) => d.id);
+  const selectedInGroup = groupIds.filter((id) => selected.has(id)).length;
+  const allSelected = groupIds.length > 0 && selectedInGroup === groupIds.length;
+  const someSelected = selectedInGroup > 0 && !allSelected;
+
   return (
     <section>
       <button
@@ -204,7 +279,12 @@ function BoardGroup({
             <thead className="bg-surface">
               <tr>
                 <Th className="w-10 pl-4" resizable={false}>
-                  <RowCheckbox />
+                  <RowCheckbox
+                    ariaLabel={`Selecionar todos os documentos em ${group.title}`}
+                    checked={allSelected}
+                    indeterminate={someSelected}
+                    onChange={(checked) => onToggleMany(groupIds, checked)}
+                  />
                 </Th>
                 <Th className="min-w-[260px]">Documento</Th>
                 {showProject ? <Th className="min-w-[160px]">Projeto</Th> : null}
@@ -256,13 +336,29 @@ function BoardGroup({
                         {collapsed
                           ? null
                           : pg.rows.map((d) => (
-                              <DocumentRow key={d.id} doc={d} showProject={showProject} now={now} canDelete={canDelete} />
+                              <DocumentRow
+                                key={d.id}
+                                doc={d}
+                                showProject={showProject}
+                                now={now}
+                                canDelete={canDelete}
+                                checked={selected.has(d.id)}
+                                onToggle={onToggleOne}
+                              />
                             ))}
                       </Fragment>
                     );
                   })
                 : group.rows.map((d) => (
-                    <DocumentRow key={d.id} doc={d} showProject={showProject} now={now} canDelete={canDelete} />
+                    <DocumentRow
+                      key={d.id}
+                      doc={d}
+                      showProject={showProject}
+                      now={now}
+                      canDelete={canDelete}
+                      checked={selected.has(d.id)}
+                      onToggle={onToggleOne}
+                    />
                   ))}
 
               {group.rows.length === 0 ? (
@@ -337,11 +433,15 @@ function DocumentRow({
   showProject,
   now,
   canDelete,
+  checked,
+  onToggle,
 }: {
   doc: DocumentTableRow;
   showProject: boolean;
   now: Date;
   canDelete: boolean;
+  checked: boolean;
+  onToggle: (id: string, checked: boolean) => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -368,7 +468,11 @@ function DocumentRow({
       className="group cursor-pointer border-b border-line hover:bg-canvas"
     >
       <Td className="pl-4">
-        <RowCheckbox />
+        <RowCheckbox
+          ariaLabel={`Selecionar ${d.name}`}
+          checked={checked}
+          onChange={(c) => onToggle(d.id, c)}
+        />
       </Td>
       <Td className="max-w-[320px]">
         <div className="flex items-center gap-2">
