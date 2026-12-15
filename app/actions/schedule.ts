@@ -84,6 +84,8 @@ function toGridEdit(raw: RawEdit): GridEdit | string {
       return { field: raw.field };
     case "name":
       return { field: "name", value: String(raw.value ?? "") };
+    case "kind":
+      return { field: "kind", value: raw.value === "MILESTONE" ? "MILESTONE" : "TASK" };
     default:
       return "Edição desconhecida.";
   }
@@ -130,6 +132,15 @@ export async function scheduleEdit(input: {
     const e = toGridEdit(input.edit);
     if (typeof e === "string") return { error: e };
     edit = { rowId: input.rowId, edit: e };
+  }
+  // Marco é só o ponto de entrega: não pode ter documentos nem ser pacote de emissão.
+  if (edit?.edit.field === "kind" && edit.edit.value === "MILESTONE") {
+    const [docs, revisions] = await Promise.all([
+      prisma.document.count({ where: { scheduleTaskId: edit.rowId, projectId: ctx.projectId } }),
+      prisma.documentRevision.count({ where: { milestoneId: edit.rowId } }),
+    ]);
+    if (docs) return { error: `Esta linha tem ${docs} documento(s) vinculado(s). Desvincule ou mova os documentos antes de transformá-la em marco.` };
+    if (revisions) return { error: "Esta linha é um pacote de emissão de documentos e não pode virar marco." };
   }
   const preview = previewSchedule(ctx, edit);
   if (preview.error) return { error: preview.error };
@@ -214,10 +225,13 @@ export async function linkDocumentsToActivity(input: {
   if (input.taskId != null && !isId(input.taskId)) return { error: "Atividade inválida." };
   if (!Array.isArray(input.documentIds) || !input.documentIds.every(isId)) return { error: "Documentos inválidos." };
   if (input.taskId) {
-    const task = await prisma.milestone.findFirst({ where: { id: input.taskId, projectId: input.projectId }, select: { id: true } });
+    const task = await prisma.milestone.findFirst({ where: { id: input.taskId, projectId: input.projectId }, select: { id: true, kind: true } });
     if (!task) return { error: "Atividade não encontrada." };
     const hasChildren = await prisma.milestone.count({ where: { parentId: input.taskId } });
     if (hasChildren) return { error: "Vincule documentos a uma atividade, não a um resumo." };
+    if (task.kind === "MILESTONE") {
+      return { error: "Marco é o ponto de entrega (duração zero) e não recebe documentos. Vincule a uma atividade, ou mude o Tipo desta linha para Atividade." };
+    }
   }
   await prisma.document.updateMany({
     where: { id: { in: input.documentIds }, projectId: input.projectId },

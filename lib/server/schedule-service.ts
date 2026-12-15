@@ -277,6 +277,7 @@ export async function applySchedule(
         where: { id: r.id },
         data: {
           name: r.name,
+          kind: r.kind,
           parentId: r.parentId,
           sortOrder: r.sortOrder,
           scheduleMode: r.mode,

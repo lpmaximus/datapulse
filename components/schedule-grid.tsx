@@ -58,6 +58,7 @@ export interface UnlinkedDoc {
 
 const br = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : "—");
 const nf = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+const nf3 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
 const cellInput =
   "w-full min-w-0 rounded bg-transparent px-1.5 py-1 text-[13px] tabular-nums text-ink hover:bg-sunken focus:bg-surface focus:outline-none focus:ring-2 focus:ring-accent disabled:hover:bg-transparent";
 
@@ -242,12 +243,13 @@ export function ScheduleGrid({
       ) : null}
 
       <div className="dp-scroll overflow-x-auto rounded-xl border border-line bg-surface">
-        <table className="w-full min-w-[1180px] border-collapse text-[13px]">
+        <table className="w-full min-w-[1280px] border-collapse text-[13px]">
           <thead className="bg-canvas text-xs text-ink-soft">
             <tr className="border-b border-line">
               <th className="w-10 px-2 py-2 text-right">Id</th>
               <th className="w-14 px-2 py-2 text-left">EDT</th>
               <th className="min-w-[260px] px-2 py-2 text-left">Nome</th>
+              <th className="w-28 px-2 py-2 text-left" title="Atividade produz documentos; marco é o ponto de entrega (duração zero)">Tipo</th>
               <th className="w-24 px-2 py-2 text-left">Modo</th>
               <th className="w-20 px-2 py-2 text-right" title="Dias úteis">Duração</th>
               <th className="w-32 px-2 py-2 text-left">Início</th>
@@ -263,7 +265,7 @@ export function ScheduleGrid({
           <tbody>
             {rows.map((r) => {
               const editable = canEdit && !r.summary;
-              const key = [r.id, r.start, r.finish, r.durationDays, r.predecessors, r.mode, r.crew, r.hh, r.durationFromHH, r.name].join("|");
+              const key = [r.id, r.kind, r.start, r.finish, r.durationDays, r.predecessors, r.mode, r.crew, r.hh, r.durationFromHH, r.name].join("|");
               const expanded = open.has(r.id);
               return (
                 <Fragment key={key}>
@@ -311,6 +313,21 @@ export function ScheduleGrid({
                     <td className="px-1 py-0.5">
                       {r.summary ? (
                         <span className="px-1.5 text-xs text-ink-faint">Resumo</span>
+                      ) : (
+                        <select
+                          defaultValue={r.kind}
+                          disabled={!editable}
+                          onChange={(e) => commit(r.id, { field: "kind", value: e.target.value })}
+                          className={cellInput}
+                        >
+                          <option value="TASK">Atividade</option>
+                          <option value="MILESTONE">Marco</option>
+                        </select>
+                      )}
+                    </td>
+                    <td className="px-1 py-0.5">
+                      {r.summary ? (
+                        <span className="px-1.5 text-xs text-ink-faint">—</span>
                       ) : (
                         <select
                           defaultValue={r.mode}
@@ -387,7 +404,7 @@ export function ScheduleGrid({
                   {expanded ? (
                     <tr className="border-b border-line bg-canvas/40">
                       <td />
-                      <td colSpan={12} className="px-2 py-2">
+                      <td colSpan={13} className="px-2 py-2">
                         {r.docs.length ? (
                           <table className="w-full text-xs">
                             <thead className="text-ink-faint">
@@ -406,7 +423,7 @@ export function ScheduleGrid({
                                   <td className="py-1">
                                     <a href={`/projects/${projectId}/documents?doc=${d.id}`} className="hover:text-accent">{d.label}</a>
                                   </td>
-                                  <td className="py-1 text-right tabular-nums">{nf.format(d.a1)}</td>
+                                  <td className="py-1 text-right tabular-nums">{nf3.format(d.a1)}</td>
                                   <td className="py-1 text-right tabular-nums">{nf.format(d.hh)}</td>
                                   <td className="py-1 text-right tabular-nums">{d.progress}%</td>
                                   <td className="py-1 text-right tabular-nums">{br(d.productionDue)}</td>
@@ -424,7 +441,12 @@ export function ScheduleGrid({
                         ) : (
                           <p className="text-xs text-ink-faint">Nenhum documento vinculado.</p>
                         )}
-                        {canEdit && !r.summary ? (
+                        {canEdit && !r.summary && r.kind === "MILESTONE" ? (
+                          <p className="mt-2 text-xs text-ink-faint">
+                            Marco é o ponto de entrega e não recebe documentos. Para vincular, mude o Tipo para Atividade.
+                          </p>
+                        ) : null}
+                        {canEdit && !r.summary && r.kind !== "MILESTONE" ? (
                           linking === r.id ? (
                             <div className="mt-2 space-y-2 rounded-md border border-line bg-surface p-2">
                               <input
@@ -448,7 +470,7 @@ export function ScheduleGrid({
                                         }}
                                       />
                                       {d.label}
-                                      <span className="text-ink-faint">{d.a1 != null ? `${nf.format(d.a1)} A1` : "sem formato"}</span>
+                                      <span className="text-ink-faint">{d.a1 != null ? `${nf3.format(d.a1)} A1` : "sem formato"}</span>
                                     </label>
                                   ))
                                 ) : (
@@ -487,7 +509,7 @@ export function ScheduleGrid({
             })}
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={13} className="px-3 py-6 text-center text-sm text-ink-faint">
+                <td colSpan={14} className="px-3 py-6 text-center text-sm text-ink-faint">
                   Cronograma vazio. Inclua a primeira atividade acima.
                 </td>
               </tr>

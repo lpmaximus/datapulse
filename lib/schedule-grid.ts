@@ -57,7 +57,8 @@ export type GridEdit =
   | { field: "constraint"; value: ConstraintType; date?: Date | null }
   | { field: "indent" }
   | { field: "outdent" }
-  | { field: "name"; value: string };
+  | { field: "name"; value: string }
+  | { field: "kind"; value: "TASK" | "MILESTONE" };
 
 export interface GridState {
   rows: GridRow[];
@@ -134,6 +135,22 @@ export function applyGridEdit(
   const summaryBlock = "Resumo é calculado pelas filhas: edite as atividades abaixo dele.";
 
   switch (edit.field) {
+    case "kind": {
+      if (isSummary) return fail(summaryBlock);
+      if (row.kind === edit.value) break;
+      row.kind = edit.value;
+      if (edit.value === "MILESTONE") {
+        row.durationDays = 0;
+        row.durationFromHH = false;
+        if (row.mode === "MANUAL" && row.finish) row.start = row.finish;
+        notes.push("Virou marco: ponto de entrega com duração zero, no término atual.");
+      } else {
+        row.durationDays = Math.max(1, row.durationDays ?? 1);
+        if (row.mode === "MANUAL" && row.start && row.finish && row.finish < row.start) row.finish = row.start;
+        notes.push("Virou atividade: informe a duração ou marque “pelo HH” para calcular pelos documentos.");
+      }
+      break;
+    }
     case "name": {
       if (!edit.value.trim()) return fail("Informe o nome.");
       row.name = edit.value.trim();
