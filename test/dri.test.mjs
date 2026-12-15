@@ -234,7 +234,7 @@ const noOp = {
 };
 
 test("versão da fórmula", () => {
-  assert.equal(FORMULA_VERSION, "mvp-2");
+  assert.equal(FORMULA_VERSION, "mvp-3");
 });
 
 test("prazo previsto já vencido, sem conclusão, continua gerando atraso até hoje", () => {
@@ -330,4 +330,32 @@ test("marco que agrupa: pior das filhas, não média", () => {
   ]);
   assert.deepEqual(g, { score: 80, dominantChild: "B", childCount: 3 });
   assert.deepEqual(aggregateGroupDRI([]), { score: 0, dominantChild: null, childCount: 0 });
+});
+
+test("mvp-3: folga absorve atraso; crítico e folga negativa pesam", async () => {
+  const base = { plannedDate: daysAgo(10), forecastDate: daysAgo(0), actualDate: null };
+  const plain = computeSystemicScore(base, [], NOW);
+  const withFloat = computeSystemicScore({ ...base, totalFloat: 10, critical: false }, [], NOW);
+  const critical = computeSystemicScore({ ...base, totalFloat: -5, critical: true }, [], NOW);
+  assert.ok(withFloat.components.scheduleSlip.value < plain.components.scheduleSlip.value);
+  assert.equal(critical.components.scheduleSlip.value, plain.components.scheduleSlip.value);
+  assert.ok(critical.components.negativeFloat.value > 0);
+});
+
+test("mvp-3: documento em produção vencido entra como componente operacional", async () => {
+  const { computeOperationalComponents } = await import("../lib/dri.ts");
+  const c = computeOperationalComponents(
+    { openImpedimentDates: [], pendingRequestDueDates: [], reviewsInReviewSince: [], maxRevisionsPerDocument: 0, productionOverdueDueDates: [daysAgo(7)] },
+    NOW,
+  );
+  assert.equal(c.productionOverdue.value, 50);
+});
+
+test("mvp-3: desvio da curva só puxa o DRI do projeto para cima, com peso baixo", async () => {
+  const { computeProjectDRI } = await import("../lib/dri.ts");
+  const r = [{ score: 40 }];
+  assert.equal(computeProjectDRI(r).score, 40);
+  assert.equal(computeProjectDRI(r, -10).score, 40);
+  assert.equal(computeProjectDRI(r, 20).score, 46); // 40×0,9 + 100×0,1
+  assert.equal(computeProjectDRI([{ score: 90 }], 2).score, 90);
 });

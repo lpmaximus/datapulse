@@ -3,6 +3,8 @@ import { Card, SectionTitle } from "@/components/ui";
 import { DeadlineSettingsForm, HolidayAddForm, NationalHolidaysForm } from "@/components/deadline-settings-form";
 import { HolidayList } from "@/components/holiday-list";
 import { loadHolidayRows, loadOrgDeadlineDefaults } from "@/lib/server/deadline-settings";
+import { loadHHCalibration } from "@/lib/server/hh-calibration-service";
+import { HHCalibrationTable } from "@/components/hh-calibration-table";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,7 @@ export default async function OrgDeadlineSettingsPage() {
     loadOrgDeadlineDefaults(me.organizationId),
     loadHolidayRows(me.organizationId, null),
   ]);
+  const calibration = await loadHHCalibration(me.organizationId, defaults.hhPerA1);
 
   return (
     <div className="space-y-8">
@@ -25,6 +28,12 @@ export default async function OrgDeadlineSettingsPage() {
         <SectionTitle>Padrões</SectionTitle>
         <Card>
           <DeadlineSettingsForm values={defaults} />
+        </Card>
+      </section>
+      <section>
+        <SectionTitle hint="Todos os projetos: horas apontadas contra documentos emitidos">Calibração do HH por A1</SectionTitle>
+        <Card>
+          <HHCalibrationTable result={calibration} configured={defaults.hhPerA1} />
         </Card>
       </section>
       <section>
