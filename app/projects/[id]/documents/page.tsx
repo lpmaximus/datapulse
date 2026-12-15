@@ -15,6 +15,8 @@ import { TaskDetail } from "@/components/task-detail";
 import { documentSearchFilter } from "@/lib/documents";
 import { loadMarcoOptions, loadPackageList, loadPackageOptions } from "@/lib/server/package-options";
 import { PackageCreateForm } from "@/components/package-create-form";
+import { rulesOf } from "@/lib/deadline-settings";
+import { loadDeadlineSettings } from "@/lib/server/deadline-settings";
 import { PackageList } from "@/components/package-list";
 import { DocumentListImport } from "@/components/document-list-import";
 import type {
@@ -110,7 +112,7 @@ export default async function ProjectDocumentsPage({
 
         {canManage ? (
           <>
-            <PackageCreateForm projectId={id} marcos={marcos} />
+            <PackageCreateForm projectId={id} marcos={marcos} rules={rulesOf(await loadDeadlineSettings(user.organizationId, id))} />
             <PackageList packages={packageList} />
             <DocumentListImport projectId={id} />
           </>

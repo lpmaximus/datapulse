@@ -31,7 +31,8 @@ import {
   type DocumentStatus,
 } from "@/lib/documents";
 import { canSeeProject } from "@/lib/server/project-access";
-import { reviewDueDate } from "@/lib/business-days";
+import { clientReviewDue, reissueDue, rulesOf } from "@/lib/deadline-settings";
+import { loadDeadlineSettings } from "@/lib/server/deadline-settings";
 import {
   applicableIssueTypes,
   deliverError,
@@ -168,8 +169,9 @@ export async function createDocument(
   const issuedAt =
     optDate(formData, "issuedAt") ?? (packageId ? await packageStartDate(packageId) : null);
   const typedDueAt = optDate(formData, "dueAt");
+  const rules = rulesOf(await loadDeadlineSettings(user.organizationId, projectId));
   const dueAt = packageId
-    ? typedDueAt ?? (issuedAt ? reviewDueDate(issuedAt) : null)
+    ? typedDueAt ?? (issuedAt ? clientReviewDue(issuedAt, rules) : null)
     : typedDueAt;
 
   await prisma.document.create({
@@ -429,11 +431,12 @@ export async function submitRevision(
   const managerDueAt = canManageProjects(user) ? optDate(formData, "dueAt") : null;
   // Saindo da produção, o prazo que a revisão tinha era o de produção (fica
   // registrado no evento de criação); o de análise conta da data de envio.
+  const rules = rulesOf(await loadDeadlineSettings(user.organizationId, revision.document.projectId));
   const dueAt =
     managerDueAt ??
     (enteringPackage || issuedAt !== revision.issuedAt
-      ? reviewDueDate(now)
-      : revision.dueAt ?? reviewDueDate(issuedAt ?? now));
+      ? clientReviewDue(now, rules)
+      : revision.dueAt ?? clientReviewDue(issuedAt ?? now, rules));
 
   await prisma.$transaction([
     prisma.documentTransition.create({
@@ -682,6 +685,7 @@ export async function createRevision(
           status: true,
           milestoneId: true,
           directIssue: true,
+          analyzedAt: true,
           issueType: { select: { closesDocument: true } },
         },
       },
@@ -753,7 +757,12 @@ export async function createRevision(
     (packageId ? (await packageStartDate(packageId)) ?? now : null);
   // Com pacote: novo ciclo, novo prazo de análise (entrada + 5 dias úteis).
   // Em produção: o prazo digitado é o de produção.
-  const productionDueAt = packageId ? null : optDate(formData, "dueAt");
+  // Sem prazo digitado, a sugestão é a devolução + prazo de reemissão do
+  // projeto (estratégico do cliente; configurável em Prazos e avanço).
+  const rules = rulesOf(await loadDeadlineSettings(user.organizationId, document.projectId));
+  const productionDueAt = packageId
+    ? null
+    : optDate(formData, "dueAt") ?? reissueDue(last?.analyzedAt ?? null, rules);
 
   // Só uma revisão APROVADA é marcada como substituída ao ser sucedida.
   // Comentada ou reprovada mantém seu desfecho: sobrescrever com SUPERSEDED
@@ -793,7 +802,7 @@ export async function createRevision(
         status: "DRAFT",
         round: 0,
         issuedAt,
-        dueAt: packageId && issuedAt ? reviewDueDate(issuedAt) : productionDueAt,
+        dueAt: packageId && issuedAt ? clientReviewDue(issuedAt, rules) : productionDueAt,
         externalUrl: str(formData, "externalUrl") || null,
         notes: str(formData, "notes") || null,
         transitions: {
