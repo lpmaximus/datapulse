@@ -47,3 +47,14 @@ test("resumo não aceita duração nem predecessora", () => {
   assert.ok(applyGridEdit(st, "A", { field: "duration", value: 3 }).error);
   assert.ok(applyGridEdit(st, "B", { field: "predecessors", value: "1" }).error);
 });
+
+test("tipo: atividade ↔ marco; resumo não muda de tipo", () => {
+  const st = { rows: [R("A", 1, { durationDays: 4 }), R("G", 2), R("C", 3, { parentId: "G" })], deps: [] };
+  const m = applyGridEdit(st, "A", { field: "kind", value: "MILESTONE" }).state.rows[0];
+  assert.equal(m.kind, "MILESTONE");
+  assert.equal(m.durationDays, 0);
+  const t = applyGridEdit({ rows: [m], deps: [] }, "A", { field: "kind", value: "TASK" }).state.rows[0];
+  assert.equal(t.kind, "TASK");
+  assert.equal(t.durationDays, 1);
+  assert.ok(applyGridEdit(st, "G", { field: "kind", value: "MILESTONE" }).error);
+});
