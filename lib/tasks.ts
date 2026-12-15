@@ -261,6 +261,62 @@ export function validateParentLink(
   return null;
 }
 
+/** Profundidade máxima da EDT (como os níveis de resumo do MS Project). */
+export const MAX_WBS_DEPTH = 7;
+
+/** Todos os descendentes de `id` (filhas, netas…). */
+export function descendantIds<T extends HierarchyRow>(rows: T[], id: string): Set<string> {
+  const out = new Set<string>();
+  const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop()!;
+    for (const r of rows) {
+      if (r.parentId === cur && !out.has(r.id)) {
+        out.add(r.id);
+        stack.push(r.id);
+      }
+    }
+  }
+  return out;
+}
+
+/** Nível na EDT (1 = sem pai). */
+export function depthOf<T extends HierarchyRow>(rows: T[], id: string): number {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  let depth = 1;
+  let cur = byId.get(id)?.parentId ?? null;
+  while (cur && depth <= 50) {
+    depth += 1;
+    cur = byId.get(cur)?.parentId ?? null;
+  }
+  return depth;
+}
+
+/**
+ * Validação de mover uma linha na EDT do cronograma (N níveis, como o
+ * Project): qualquer linha pode ser resumo; não pode virar filha de si mesma
+ * nem de um descendente; e a árvore não passa de MAX_WBS_DEPTH níveis.
+ */
+export function validateHierarchyMove<T extends HierarchyRow>(
+  rows: T[],
+  childId: string,
+  newParentId: string | null,
+): string | null {
+  if (!newParentId) return null;
+  if (newParentId === childId) return "Uma linha não pode ser filha dela mesma.";
+  if (!rows.some((r) => r.id === newParentId)) return "Linha de destino não encontrada.";
+  const below = descendantIds(rows, childId);
+  if (below.has(newParentId)) return "Não dá para mover uma linha para dentro de uma das suas filhas.";
+  const subtreeDepth = Math.max(
+    0,
+    ...[...below].map((d) => depthOf(rows, d) - depthOf(rows, childId)),
+  );
+  if (depthOf(rows, newParentId) + 1 + subtreeDepth > MAX_WBS_DEPTH) {
+    return `A EDT tem no máximo ${MAX_WBS_DEPTH} níveis.`;
+  }
+  return null;
+}
+
 /**
  * Só as "folhas" contam para avanço/cronograma do projeto: toda Tarefa, e
  * todo Marco sem filhas (marco com filhas é só o rótulo do grupo — seu

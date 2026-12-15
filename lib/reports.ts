@@ -22,8 +22,7 @@ import {
   slipDays,
   startOfDayUTC,
   taskDueDate,
-  type ScheduleHealth,
-} from "./tasks";
+  type ScheduleHealth, descendantIds } from "./tasks";
 import { isRequestOverdue } from "./requests";
 import { driBand, type DRIBand } from "./dri";
 import { daysBetween } from "./documents";
@@ -446,8 +445,10 @@ export function orderTaskRows(tasks: ReportTask[], now: Date): ProjectTaskRow[] 
   const out: ProjectTaskRow[] = [];
   for (const r of roots) {
     out.push(toRow(r, false));
+    // EDT com vários níveis: todo descendente aparece sob a raiz.
+    const below = descendantIds(tasks, r.id);
     tasks
-      .filter((c) => c.parentId === r.id)
+      .filter((c) => below.has(c.id))
       .sort(byDue)
       .forEach((c) => out.push(toRow(c, true)));
   }

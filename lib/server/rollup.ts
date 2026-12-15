@@ -10,7 +10,7 @@ export type Db = typeof prisma;
  * teve uma filha adicionada/removida. Grava histórico quando o prazo previsto
  * do Marco mudar por causa disso.
  */
-export async function recomputeRollup(milestoneId: string, db: Db = prisma) {
+export async function recomputeRollup(milestoneId: string, db: Db = prisma, depth = 0): Promise<void> {
   const children = await db.milestone.findMany({
     where: { parentId: milestoneId },
     select: {
@@ -27,7 +27,7 @@ export async function recomputeRollup(milestoneId: string, db: Db = prisma) {
 
   const current = await db.milestone.findUnique({
     where: { id: milestoneId },
-    select: { forecastDate: true },
+    select: { forecastDate: true, parentId: true },
   });
   const result = rollupMilestone(children);
   const change = current ? buildDeadlineChange(current.forecastDate, result.forecastDate) : null;
@@ -49,7 +49,11 @@ export async function recomputeRollup(milestoneId: string, db: Db = prisma) {
         fromDate: change.fromDate,
         toDate: change.toDate,
         reason: "Recalculado a partir das tarefas filhas.",
+        origin: "ROLLUP",
       },
     });
   }
+
+  // EDT com vários níveis: o resumo de cima também muda.
+  if (current?.parentId && depth < 10) await recomputeRollup(current.parentId, db, depth + 1);
 }

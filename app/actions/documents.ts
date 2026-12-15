@@ -33,6 +33,7 @@ import {
 import { canSeeProject } from "@/lib/server/project-access";
 import { clientReviewDue, reissueDue, rulesOf } from "@/lib/deadline-settings";
 import { loadDeadlineSettings } from "@/lib/server/deadline-settings";
+import { syncActivityOfDocument } from "@/lib/server/schedule-service";
 import {
   applicableIssueTypes,
   deliverError,
@@ -512,6 +513,7 @@ export async function submitRevision(
   });
 
   await recomputePackages([packageId]);
+  await syncActivityOfDocument(revision.document.id).catch(() => undefined);
   await recalculateProjectDRI(revision.document.projectId);
 
   revalidatePath(`/documents/${revision.document.id}`);
@@ -644,6 +646,7 @@ export async function recordAnalysis(
   ]);
 
   await recomputePackages([revision.milestoneId]);
+  await syncActivityOfDocument(revision.document.id).catch(() => undefined);
   await recalculateProjectDRI(revision.document.projectId);
 
   revalidatePath(`/documents/${revision.document.id}`);
@@ -1345,6 +1348,7 @@ export async function updateRevisionDates(formData: FormData): Promise<void> {
 
   await prisma.$transaction(ops);
   await recomputePackages([revision.milestoneId]);
+  await syncActivityOfDocument(revision.documentId).catch(() => undefined);
   await recalculateProjectDRI(revision.document.projectId);
 
   revalidatePath(`/documents/${documentId}`);
@@ -1455,6 +1459,7 @@ export async function deliverRevision(_prev: TransitionState, formData: FormData
   ]);
 
   await recomputePackages([revision.milestoneId]);
+  await syncActivityOfDocument(revision.document.id).catch(() => undefined);
   await recalculateProjectDRI(revision.document.projectId);
   revalidatePath(`/documents/${revision.document.id}`);
   revalidatePath(`/projects/${revision.document.projectId}/documents`);

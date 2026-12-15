@@ -236,6 +236,30 @@ enum TaskKind {
   MILESTONE
 }
 
+/// Modo de agendamento (como no MS Project). MANUAL = valem as datas digitadas.
+enum ScheduleMode {
+  AUTO
+  MANUAL
+}
+
+/// Restrição de início da atividade automática.
+enum ScheduleConstraint {
+  /// O mais cedo possível (pelas predecessoras).
+  ASAP
+  /// Não iniciar antes de `constraintDate`.
+  SNET
+  /// Deve iniciar em `constraintDate`.
+  MSO
+}
+
+/// Tipo de dependência: TI (FS), II (SS), TT (FF), IT (SF).
+enum DependencyType {
+  FS
+  SS
+  FF
+  SF
+}
+
 enum TaskStatus {
   NOT_STARTED
   IN_PROGRESS
@@ -282,6 +306,33 @@ model Milestone {
   forecastDate DateTime?
   /// Término real.
   actualDate   DateTime?
+
+  /// Cronograma (fase 2). Ordem na EDT entre irmãs.
+  sortOrder      Int                @default(0)
+  /// Tarefas antigas nascem MANUAL (datas como estão); as criadas no cronograma, AUTO.
+  scheduleMode   ScheduleMode       @default(MANUAL)
+  /// Duração em dias úteis (nulo = derivada das datas).
+  durationDays   Int?
+  /// Duração calculada pelo HH (documentos vinculados ou `hh`) ÷ (8 h × pessoas).
+  durationFromHH Boolean            @default(false)
+  /// HH informado (atividade sem documento).
+  hh             Decimal?           @db.Decimal(10, 2)
+  /// Pessoas alocadas (informado pelo gerente; aceita fração).
+  crew           Decimal?           @db.Decimal(6, 2)
+  constraintType ScheduleConstraint @default(ASAP)
+  constraintDate DateTime?
+  /// Início real (1ª vez que saiu de 0%, ou informado).
+  actualStart    DateTime?
+  /// Resultado do último cálculo: datas mais tarde, folga total (dias úteis) e caminho crítico.
+  lateStart      DateTime?
+  lateFinish     DateTime?
+  totalFloat     Int?
+  critical       Boolean            @default(false)
+  scheduledAt    DateTime?
+  predecessorLinks TaskDependency[] @relation("DependencySuccessor")
+  successorLinks   TaskDependency[] @relation("DependencyPredecessor")
+  /// Documentos produzidos nesta atividade.
+  scheduledDocuments Document[]     @relation("DocumentScheduleTask")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -537,6 +588,10 @@ model DeadlineChange {
   fromDate DateTime?
   toDate   DateTime
   reason   String?
+  /// Origem: MANUAL (gerente), PROPAGATED (recalculado por outra atividade), ROLLUP, MSPROJECT.
+  origin       String?
+  /// Atividade cuja alteração causou a propagação.
+  sourceTaskId String?
 
   changedById String?
   createdAt   DateTime @default(now())
@@ -901,6 +956,10 @@ model Document {
 
   notes String?
 
+  /// Atividade do cronograma em que o documento é produzido (fase 2).
+  scheduleTaskId String?
+  scheduleTask   Milestone? @relation("DocumentScheduleTask", fields: [scheduleTaskId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -912,6 +971,7 @@ model Document {
   @@index([disciplineId])
   @@index([responsibleId])
   @@index([number])
+  @@index([scheduleTaskId])
 }
 
 /**
@@ -2042,4 +2102,20 @@ model Holiday {
   createdAt DateTime @default(now())
 
   @@index([organizationId, projectId])
+}
+
+/// Dependência entre atividades do cronograma.
+model TaskDependency {
+  id            String         @id @default(cuid())
+  predecessorId String
+  predecessor   Milestone      @relation("DependencyPredecessor", fields: [predecessorId], references: [id], onDelete: Cascade)
+  successorId   String
+  successor     Milestone      @relation("DependencySuccessor", fields: [successorId], references: [id], onDelete: Cascade)
+  type          DependencyType @default(FS)
+  /// Defasagem em dias úteis (negativa = antecipação).
+  lagDays       Int            @default(0)
+  createdAt     DateTime       @default(now())
+
+  @@unique([predecessorId, successorId])
+  @@index([successorId])
 }
