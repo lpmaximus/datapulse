@@ -126,6 +126,7 @@ model Project {
   considerHolidays  Boolean?
   holidays          Holiday[]
   baselines         ScheduleBaseline[]
+  scheduleExchanges ScheduleExchange[]
   /// Nº do serviço e SE/OSG no sistema do contratante — colunas do BM.
   serviceNumber String?
   seOsg         String?
@@ -330,6 +331,8 @@ model Milestone {
   totalFloat     Int?
   critical       Boolean            @default(false)
   scheduledAt    DateTime?
+  /// UID da tarefa no MS Project (casamento na importação/exportação XML).
+  externalId     String?
   predecessorLinks TaskDependency[] @relation("DependencySuccessor")
   successorLinks   TaskDependency[] @relation("DependencyPredecessor")
   /// Documentos produzidos nesta atividade.
@@ -353,6 +356,7 @@ model Milestone {
   meetings          Meeting[]
 
   @@index([projectId])
+  @@unique([projectId, externalId])
   @@index([projectId, criticality])
   @@index([projectId, status])
   @@index([assigneeId, status])
@@ -2153,4 +2157,23 @@ model ScheduleBaselineItem {
 
   @@index([baselineId])
   @@index([milestoneId])
+}
+
+/// Registro de cada troca com o MS Project (importação ou exportação de XML).
+model ScheduleExchange {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// IMPORT ou EXPORT.
+  direction String
+  fileName  String?
+  created   Int      @default(0)
+  updated   Int      @default(0)
+  cancelled Int      @default(0)
+  baseline  Boolean  @default(false)
+  userId    String?
+  userName  String?
+  createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
 }
