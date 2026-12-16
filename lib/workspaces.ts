@@ -9,7 +9,7 @@
  * é em /admin (contas e manutenção). Não existe mais acesso implícito a todos.
  */
 
-export type WorkspaceRole = "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE" | "EXTERNAL";
+export type WorkspaceRole = "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE" | "PLANNING" | "EXTERNAL";
 
 export interface WorkspaceAccess {
   /** Nulo para quem ainda não tem organização de origem. */

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireUser, canManageProjects } from "@/lib/authz";
+import { requireUser, canManageSchedule } from "@/lib/authz";
 import { isProjectWritable } from "@/lib/tasks";
 import { projectVisibility } from "@/lib/visibility";
 import { ReadOnlyBanner } from "@/components/task-ui";
@@ -31,7 +31,7 @@ export default async function SchedulePage({ params }: { params: Promise<{ id: s
   if (!project) notFound();
   const ctx = await loadScheduleContext(id, user.organizationId);
   if (!ctx) notFound();
-  const canEdit = canManageProjects(user) && isProjectWritable(project.status);
+  const canEdit = canManageSchedule(user) && isProjectWritable(project.status);
 
   const preview = previewSchedule(ctx);
   const progress = await prisma.milestone.findMany({

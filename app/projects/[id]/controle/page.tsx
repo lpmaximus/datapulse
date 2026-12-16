@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import clsx from "clsx";
 import { prisma } from "@/lib/prisma";
-import { requireUser, canManageProjects } from "@/lib/authz";
+import { requireUser, canManageSchedule } from "@/lib/authz";
 import { isProjectWritable } from "@/lib/tasks";
 import { projectVisibility } from "@/lib/visibility";
 import { Card, SectionTitle } from "@/components/ui";
@@ -42,7 +42,7 @@ export default async function ScheduleControlPage({ params }: { params: Promise<
   const view = await loadSCurve(id, user.organizationId);
   if (!view) notFound();
   const i = view.indicators;
-  const canEdit = canManageProjects(user) && isProjectWritable(project.status);
+  const canEdit = canManageSchedule(user) && isProjectWritable(project.status);
   const next = view.baselines.length ? Math.max(...view.baselines.map((b) => b.number)) + 1 : 0;
   const today = new Date().toISOString().slice(0, 10);
   const calibration = await loadHHCalibration(user.organizationId, view.hhPerA1, id);

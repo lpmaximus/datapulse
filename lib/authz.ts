@@ -17,7 +17,14 @@ export type Role = SessionUser["role"];
  */
 export type AccountRole = Role | "EXTERNAL";
 
-export const ACCOUNT_ROLES: AccountRole[] = ["ADMIN", "MANAGER", "SPECIALIST", "EXECUTIVE", "EXTERNAL"];
+export const ACCOUNT_ROLES: AccountRole[] = [
+  "ADMIN",
+  "MANAGER",
+  "SPECIALIST",
+  "EXECUTIVE",
+  "PLANNING",
+  "EXTERNAL",
+];
 
 /** Papel sem acesso ao sistema — só é cobrado. */
 export function isExternalRole(role: string | null | undefined): boolean {
@@ -30,6 +37,7 @@ export const ROLE_LABEL: Record<AccountRole, string> = {
   MANAGER: "Gerente",
   SPECIALIST: "Especialista",
   EXECUTIVE: "Executivo",
+  PLANNING: "Planejamento",
   EXTERNAL: "Terceirizado / Projetista",
 };
 
@@ -43,6 +51,8 @@ export const ROLE_DESCRIPTION: Record<AccountRole, string> = {
   MANAGER: "Gerencia projetos, cria marcos e convoca avaliações.",
   SPECIALIST: "Responde a Camada 2 nos marcos em que foi convocado.",
   EXECUTIVE: "Visualiza painéis e relatórios; não opera nem responde.",
+  PLANNING:
+    "Controle de prazos: edita cronograma e linha de base nos projetos em que foi alocado. Não vê documentos, orçamento nem cadastros; não convoca nem responde Camada 2.",
   EXTERNAL: "Representante de empresa projetista. Não acessa o sistema; é responsável por tarefas e cobrado pela equipe.",
 };
 
@@ -52,6 +62,17 @@ export function canManageUsers(user: SessionUser | null): boolean {
 
 export function canManageProjects(user: SessionUser | null): boolean {
   return user?.role === "ADMIN" || user?.role === "MANAGER";
+}
+
+/**
+ * Além de quem gerencia o projeto todo, o Planejamento edita cronograma,
+ * linha de base e a troca com o MS Project — e só isso. Usar em vez de
+ * `canManageProjects` nessas três telas/ações; em qualquer outro lugar
+ * (documentos, orçamento, cadastros, convocação) continua `canManageProjects`
+ * ou `requireWriter`, que bloqueiam o Planejamento como bloqueiam o Executivo.
+ */
+export function canManageSchedule(user: SessionUser | null): boolean {
+  return canManageProjects(user) || user?.role === "PLANNING";
 }
 
 export function canRespondSignals(user: SessionUser | null): boolean {
@@ -81,12 +102,16 @@ export async function requireUser(returnTo?: string): Promise<SessionUser> {
 }
 
 /**
- * Exige sessão e papel que grava. Executivo só lê: qualquer ação que altera
- * dado chama isto (ou `requireRole`), nunca `requireUser` sozinho.
+ * Exige sessão e papel que grava de forma geral. Executivo só lê; Planejamento
+ * só grava no módulo de prazos (schedule.ts, baseline.ts, msproject.ts, via
+ * `requireRole` com PLANNING na lista) — em todo o resto (documentos,
+ * orçamento, cadastros, convocação, exclusões) fica como o Executivo: fora.
+ * Qualquer ação que altera dado chama isto (ou `requireRole`), nunca
+ * `requireUser` sozinho.
  */
 export async function requireWriter(returnTo?: string): Promise<SessionUser> {
   const user = await requireUser(returnTo);
-  if (user.role === "EXECUTIVE") {
+  if (user.role === "EXECUTIVE" || user.role === "PLANNING") {
     redirect("/?error=sem-permissao");
   }
   return user;

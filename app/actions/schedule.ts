@@ -94,7 +94,7 @@ function toGridEdit(raw: RawEdit): GridEdit | string {
 const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length < 100;
 
 async function guard(projectId: unknown) {
-  const me = await requireRole(["ADMIN", "MANAGER"]);
+  const me = await requireRole(["ADMIN", "MANAGER", "PLANNING"]);
   // Id ausente nunca chega ao Prisma (`id: undefined` = sem filtro).
   if (!isId(projectId)) return { me, error: "Projeto não identificado." };
   if (!(await projectIsWritable(projectId, me.organizationId))) return { me, error: READONLY_MESSAGE };

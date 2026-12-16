@@ -28,7 +28,7 @@ const SEED_PASSWORD = "datapulse2026";
 const ORG_NAME = "Organização Demo";
 
 /** Cargos de exemplo — cadastro em Cadastros > Funções, editável depois. */
-const JOB_FUNCTIONS = ["Coordenador", "Projetista", "Suprimentos", "Fiscal de obra"];
+const JOB_FUNCTIONS = ["Coordenador", "Projetista", "Suprimentos", "Fiscal de obra", "Planejamento"];
 
 async function seedOrganization() {
   return prisma.organization.upsert({
@@ -62,6 +62,7 @@ async function seedUsers(organizationId: string) {
     { name: "Bruna Tavares", email: "bruna@datapulse.local", role: "SPECIALIST" as const, functionName: "Suprimentos" },
     { name: "Diego Alves", email: "diego@datapulse.local", role: "SPECIALIST" as const, functionName: "Fiscal de obra" },
     { name: "Executivo Conselho", email: "exec@datapulse.local", role: "EXECUTIVE" as const, functionName: null },
+    { name: "Paula Nogueira", email: "planejamento@datapulse.local", role: "PLANNING" as const, functionName: "Planejamento" },
   ];
 
   const created = [];

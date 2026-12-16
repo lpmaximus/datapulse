@@ -34,8 +34,8 @@ export interface AdminActionState {
   details?: string[];
 }
 
-type WorkspaceRole = "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE";
-const WORKSPACE_ROLES: WorkspaceRole[] = ["ADMIN", "MANAGER", "SPECIALIST", "EXECUTIVE"];
+type WorkspaceRole = "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE" | "PLANNING";
+const WORKSPACE_ROLES: WorkspaceRole[] = ["ADMIN", "MANAGER", "SPECIALIST", "EXECUTIVE", "PLANNING"];
 
 function str(fd: FormData, key: string): string {
   return String(fd.get(key) ?? "").trim();

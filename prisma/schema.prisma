@@ -759,6 +759,11 @@ enum UserRole {
   SPECIALIST
   /// Visualiza painéis e relatórios; não opera nem responde.
   EXECUTIVE
+  /// Controle de prazos: cronograma, linha de base e troca com o MS Project.
+  /// Só nos projetos em que foi alocado (ProjectMember) — nunca a carteira
+  /// toda. Não vê documentos, orçamento nem cadastros; não convoca nem
+  /// responde Camada 2.
+  PLANNING
   /// Terceirizado / Projetista: representante de empresa contratada. NÃO
   /// acessa o sistema (login e sessão recusados) — existe só para ser
   /// responsável por tarefas e ser cobrado pela equipe interna.

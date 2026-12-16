@@ -22,7 +22,7 @@ import { MIN_PASSWORD_LENGTH } from "@/lib/password";
 
 export const dynamic = "force-dynamic";
 
-const ROLES = ["ADMIN", "MANAGER", "SPECIALIST", "EXECUTIVE"] as const;
+const ROLES = ["ADMIN", "MANAGER", "SPECIALIST", "EXECUTIVE", "PLANNING"] as const;
 
 export default async function AdminUserPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePlatformAdmin();

@@ -410,7 +410,7 @@ export interface UnlinkedProjectRow {
 /* Pessoas, documentos e demandas                                          */
 /* ---------------------------------------------------------------------- */
 
-export type RoleValue = "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE" | "EXTERNAL";
+export type RoleValue = "ADMIN" | "MANAGER" | "SPECIALIST" | "EXECUTIVE" | "PLANNING" | "EXTERNAL";
 export type SheetFormatValue = "A4" | "A3" | "A2" | "A1" | "A0";
 export type DocumentStatusValue =
   | "DRAFT"

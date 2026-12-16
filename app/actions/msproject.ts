@@ -49,7 +49,7 @@ async function readFile(fd: FormData): Promise<{ xml?: string; name?: string; er
 
 /** Prévia (`apply` = "0") ou importação (`apply` = "1") do XML do MS Project. */
 export async function msProjectImport(_p: MsImportState, fd: FormData): Promise<MsImportState> {
-  const me = await requireRole(["ADMIN", "MANAGER"]);
+  const me = await requireRole(["ADMIN", "MANAGER", "PLANNING"]);
   const projectId = String(fd.get("projectId") ?? "").trim();
   if (!projectId) return { error: "Projeto não identificado." };
   if (!(await projectIsWritable(projectId, me.organizationId))) return { error: READONLY_MESSAGE };
