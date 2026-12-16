@@ -8,7 +8,7 @@ import { AlertCircle, Check, ChevronDown, Printer, X } from "lucide-react";
 import { ResizableTable, Th, Td, RowCheckbox } from "@/components/table-ui";
 import { DocumentQuickAdd, type DocumentQuickAddConfig } from "@/components/document-quick-add";
 import { DeleteButton } from "@/components/delete-button";
-import { deleteDocument } from "@/app/actions/documents";
+import { deleteDocument, deleteDocuments } from "@/app/actions/documents";
 import { MODAL_PARAMS } from "@/components/modal";
 import {
   DocumentStatusChip,
@@ -84,8 +84,7 @@ export function DocumentBoard({
     },
   ];
 
-  // Seleção em massa: decorativa até aqui (RowCheckbox sem estado). Única
-  // ação em lote por enquanto é imprimir a lista dos selecionados — por isso
+  // Seleção em massa: imprimir a lista dos selecionados e excluí-los — por isso
   // o estado mora no quadro inteiro (as duas tabelas, Em andamento e
   // Concluídos, somam para o mesmo PDF), não em cada BoardGroup.
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -132,6 +131,16 @@ export function DocumentBoard({
             <Printer size={13} />
             Imprimir lista
           </a>
+          {canDelete ? (
+            <DeleteButton
+              key={selectedHere.join(",")}
+              action={deleteDocuments}
+              idField="documentIds"
+              id={selectedHere.join(",")}
+              label={`Excluir ${selectedHere.length === 1 ? "documento" : "documentos"}`}
+              confirm={`Excluir ${selectedHere.length} documento${selectedHere.length === 1 ? "" : "s"}? Revisões, PDFs, passagens e todo o histórico são apagados. Não tem volta.`}
+            />
+          ) : null}
           <button
             type="button"
             onClick={() => setSelected(new Set())}

@@ -330,7 +330,7 @@ const ID_KEYS = (o: Org): Record<string, string> => ({
   clientId: o.client.id, disciplineId: o.discipline.id, issueTypeId: o.issueType.id,
   projectId: o.project.id,
   milestoneId: o.milestone.id, taskId: o.milestone.id, packageId: o.milestone.id, parentId: o.milestone.id,
-  documentId: o.document.id, revisionId: o.revision.id,
+  documentId: o.document.id, documentIds: o.document.id, revisionId: o.revision.id,
   meetingId: o.meeting.id, requestId: o.request.id,
   measurementId: o.measurement.id, itemId: o.measurementItem.id, measurementItemId: o.measurementItem.id,
   fileId: o.file.id,

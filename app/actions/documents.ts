@@ -1216,6 +1216,68 @@ export async function deleteDocument(formData: FormData): Promise<DeleteResult> 
   return { ok: true };
 }
 
+/** Teto da exclusão em lote — uma lista inteira cabe; um id forjado em massa, não. */
+const BULK_DELETE_MAX = 500;
+
+/**
+ * Exclui vários documentos de uma vez (seleção do quadro). Mesmas regras da
+ * exclusão de um só: só gerente/admin, só documentos da organização, nunca de
+ * projeto encerrado. Tudo ou nada — uma falha no meio não deixa a lista pela
+ * metade.
+ */
+export async function deleteDocuments(formData: FormData): Promise<DeleteResult> {
+  const user = await requireRole(["ADMIN", "MANAGER"]);
+  const ids = [
+    ...new Set(
+      str(formData, "documentIds")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (ids.length === 0) return { error: "Nenhum documento selecionado." };
+  if (ids.length > BULK_DELETE_MAX) {
+    return { error: `Selecione no máximo ${BULK_DELETE_MAX} documentos por vez.` };
+  }
+
+  const docs = await prisma.document.findMany({
+    where: { id: { in: ids }, project: { organizationId: user.organizationId } },
+    select: {
+      id: true,
+      projectId: true,
+      project: { select: { status: true } },
+      revisions: { select: { milestoneId: true } },
+    },
+  });
+  if (docs.length !== ids.length) {
+    return { error: "Algum documento selecionado não foi encontrado. Atualize a página e tente de novo." };
+  }
+  if (docs.some((d) => !isProjectWritable(d.project.status))) return { error: READONLY_MESSAGE };
+
+  const files = await prisma.projectFile.findMany({
+    where: { revision: { documentId: { in: ids } }, organizationId: user.organizationId },
+    select: { pathname: true },
+  });
+  await prisma.document.deleteMany({
+    where: { id: { in: ids }, project: { organizationId: user.organizationId } },
+  });
+  if (files.length) {
+    try {
+      await del(files.map((f) => f.pathname));
+    } catch {
+      /* melhor esforço: sobra aparece na rotina de órfãos do /admin */
+    }
+  }
+  await recomputePackages(docs.flatMap((d) => d.revisions.map((r) => r.milestoneId)));
+  for (const projectId of new Set(docs.map((d) => d.projectId))) {
+    revalidatePackages(projectId);
+    revalidatePath(`/projects/${projectId}/documents`);
+  }
+  revalidatePath("/documents");
+  revalidatePath("/my-work");
+  return { ok: true };
+}
+
 /**
  * Corrige as datas de uma revisão: o envio ao contratante ("Emitida em") e o
  * retorno da análise. Só gerente.
