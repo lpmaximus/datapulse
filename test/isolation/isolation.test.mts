@@ -340,6 +340,9 @@ const ID_KEYS = (o: Org): Record<string, string> => ({
 const FILLER: Record<string, string> = {
   name: "Teste", title: "Teste", description: "Teste", note: "Teste", comment: "Teste", reason: "Teste",
   kind: "Contrato", type: "Teste", status: "APPROVED", role: "ADMIN", email: "invasor@isolamento.test",
+  // Edição de uma célula da lista de documentos: sem isto a ação pararia na
+  // validação do campo, antes de tentar gravar — e o teste não provaria nada.
+  field: "name",
   date: "2026-12-01", plannedDate: "2026-12-10", dueAt: "2026-12-10", issuedAt: "2026-12-01",
   progress: "50", hours: "1", plannedHours: "1", actualHours: "1", quantity: "1", sheets: "1", format: "A1",
   value: "1", amount: "1", number: "BM-X", periodLabel: "DEZ/2026", confirm: "1", password: "Senha-de-teste-123",

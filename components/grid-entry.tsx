@@ -66,11 +66,14 @@ export function EntryActions({
   pending,
   onCancel,
   submitLabel = "Cadastrar",
+  extra,
 }: {
   formId: string;
   pending: boolean;
   onCancel: () => void;
   submitLabel?: string;
+  /** Campos da entrada que não têm coluna na tabela (ex.: o pacote). */
+  extra?: React.ReactNode;
 }) {
   return (
     <tr className="border-b border-line bg-accent-soft/20">
@@ -93,7 +96,8 @@ export function EntryActions({
             <X size={15} />
             Cancelar
           </button>
-          <span className="ml-2 text-xs text-ink-faint">Enter grava · Esc cancela</span>
+          {extra ? <div className="ml-2 flex items-center gap-2">{extra}</div> : null}
+          <span className="ml-auto text-xs text-ink-faint">Enter grava · Esc cancela</span>
         </div>
       </td>
     </tr>

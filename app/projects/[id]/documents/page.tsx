@@ -14,6 +14,7 @@ import { DocumentDetail } from "@/components/document-detail";
 import { TaskDetail } from "@/components/task-detail";
 import { documentSearchFilter } from "@/lib/documents";
 import { loadMarcoOptions, loadPackageList, loadPackageOptions } from "@/lib/server/package-options";
+import { loadDocumentFieldOptions } from "@/lib/server/document-options";
 import { PackageCreateForm } from "@/components/package-create-form";
 import { rulesOf } from "@/lib/deadline-settings";
 import { loadDeadlineSettings } from "@/lib/server/deadline-settings";
@@ -86,6 +87,9 @@ export default async function ProjectDocumentsPage({
       ])
     : [[], [], []];
 
+  // Listas dos campos editáveis na linha (disciplina, empresa, responsável).
+  const fields = canManage ? await loadDocumentFieldOptions(user.organizationId) : null;
+
   return (
     <div className="space-y-8">
       <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
@@ -133,8 +137,19 @@ export default async function ProjectDocumentsPage({
         ) : (
           <DocumentTable
             documents={documents}
-            quickAdd={canManage ? { projectId: id, packages, disciplines } : undefined}
+            quickAdd={
+              canManage
+                ? {
+                    projectId: id,
+                    packages,
+                    disciplines,
+                    designFirms: fields?.designFirms,
+                    people: fields?.people,
+                  }
+                : undefined
+            }
             canDelete={canManage}
+            edit={fields ?? undefined}
             analysisCodes={await loadBatchAnalysisCodes(user)}
           />
         )}
