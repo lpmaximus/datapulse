@@ -3,7 +3,8 @@
 import { Fragment, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { ChevronDown, ChevronRight, IndentDecrease, IndentIncrease, Link2, Plus, RefreshCw, Unlink, X } from "lucide-react";
+import { ChevronDown, ChevronRight, IndentDecrease, IndentIncrease, Link2, Plus, RefreshCw, Trash2, Unlink, X } from "lucide-react";
+import { deleteTask } from "@/app/actions/tasks";
 import {
   addScheduleRow,
   linkDocumentsToActivity,
@@ -132,6 +133,28 @@ export function ScheduleGrid({
   const [linkSel, setLinkSel] = useState<Set<string>>(new Set());
   const [linkFilter, setLinkFilter] = useState("");
   const [newName, setNewName] = useState("");
+  const [removing, setRemoving] = useState<ScheduleGridRow | null>(null);
+
+  /** Filhas (todos os níveis abaixo) = linhas seguintes com profundidade maior. */
+  function childCount(r: ScheduleGridRow): number {
+    const i = rows.findIndex((x) => x.id === r.id);
+    let n = 0;
+    for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++) n++;
+    return n;
+  }
+
+  function confirmRemove() {
+    if (!removing) return;
+    const fd = new FormData();
+    fd.set("taskId", removing.id);
+    startTransition(async () => {
+      const r = await deleteTask(fd);
+      if (r.error) setError(r.error);
+      setRemoving(null);
+      if (selected === removing.id) setSelected(null);
+      router.refresh();
+    });
+  }
 
   function commit(rowId: string | null, edit: RawEdit | null) {
     setError(null);
@@ -306,6 +329,7 @@ export function ScheduleGrid({
                           <span className="hidden shrink-0 gap-0.5 group-hover:flex">
                             <button title="Recuar à esquerda (subir nível)" onClick={() => commit(r.id, { field: "outdent" })} className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-accent"><IndentDecrease size={14} /></button>
                             <button title="Recuar à direita (vira filha da linha acima)" onClick={() => commit(r.id, { field: "indent" })} className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-accent"><IndentIncrease size={14} /></button>
+                            <button title="Excluir linha" onClick={(e) => { e.stopPropagation(); setRemoving(r); }} className="rounded p-0.5 text-ink-faint hover:bg-red-50 hover:text-red-700"><Trash2 size={14} /></button>
                           </span>
                         ) : null}
                       </div>
@@ -520,8 +544,31 @@ export function ScheduleGrid({
       <p className="text-xs text-ink-faint">
         <span className="mr-1 inline-block h-2 w-2 rounded-full bg-st-stuck" /> caminho crítico (folga ≤ 0) · início
         sublinhado = restrição “não iniciar antes de” · duração em verde = calculada pelo HH · passe o mouse na linha para
-        mudar o nível (EDT).
+        mudar o nível (EDT) ou excluí-la.
       </p>
+
+      {removing ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+          <div className="w-full max-w-md rounded-xl bg-surface p-5 shadow-xl">
+            <h3 className="text-base font-semibold text-ink">Excluir “{removing.name}”?</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-soft">
+              {removing.docs.length ? (
+                <li>{removing.docs.length} documento(s) vinculado(s) ficam sem atividade (os documentos não são apagados).</li>
+              ) : null}
+              {childCount(removing) ? <li>{childCount(removing)} linha(s) abaixo dela sobem um nível.</li> : null}
+              {removing.predecessors ? <li>As dependências dela com outras linhas são removidas.</li> : null}
+              <li>Impedimentos, avaliações e histórico de prazo desta linha são apagados. Não dá para desfazer.</li>
+            </ul>
+            <p className="mt-2 text-xs text-ink-faint">Depois, use Recalcular se as sucessoras puderem andar.</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button onClick={() => setRemoving(null)} className="rounded-md border border-line px-3 py-1.5 text-sm">Cancelar</button>
+              <button onClick={confirmRemove} disabled={busy} className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50">
+                {busy ? "Excluindo…" : "Excluir"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {impact ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
