@@ -290,7 +290,11 @@ function BoardGroup({
                 {showProject ? <Th className="min-w-[160px]">Projeto</Th> : null}
                 <Th className="min-w-[130px]">Tipo</Th>
                 <Th>Disciplina</Th>
-                <Th className="min-w-[220px]">Formato</Th>
+                {/* Chave nova: a coluna agora tem seletor e quantidade, e a
+                    largura que estava guardada no navegador era estreita demais. */}
+                <Th className="min-w-[220px]" resizeKey="formato-edicao">
+                  Formato
+                </Th>
                 <Th>Rev.</Th>
                 <Th className="w-[140px]">Status</Th>
                 <Th>Parecer</Th>
@@ -534,6 +538,8 @@ function DocumentRow({
       )}
       {edit ? (
         <FieldTd>
+          {/* O A1 equivalente vai embaixo: na mesma linha, espremia o formato
+              a ponto de não dar para ler A4/A1 dentro do seletor. */}
           <div className="flex items-center gap-0.5">
             <CellSelect
               documentId={d.id}
@@ -541,7 +547,7 @@ function DocumentRow({
               value={d.sheetFormat}
               label="Formato da folha"
               options={SHEET_FORMATS.map((f) => ({ value: f, label: f }))}
-              className="flex-1 font-mono text-xs"
+              className="min-w-[60px]! flex-1 font-mono text-xs"
             />
             <span className="shrink-0 text-xs text-ink-faint" aria-hidden>
               ×
@@ -551,14 +557,17 @@ function DocumentRow({
               field="sheetCount"
               value={d.sheetCount}
               label="Quantidade de folhas"
-              className="w-14! shrink-0 text-xs"
+              className="w-12! shrink-0 text-xs"
             />
-            <span className="shrink-0 whitespace-nowrap pl-1 text-[11px] text-ink-faint">
-              {d.sheetFormat
-                ? `${formatA1(a1Equivalent(d.sheetFormat, d.sheetCount) ?? 0)} A1`
-                : ""}
-            </span>
           </div>
+          {d.sheetFormat ? (
+            <span
+              className="block truncate px-1.5 text-[11px] text-ink-faint"
+              title={`${d.sheetCount} folha(s) ${d.sheetFormat} × ${formatA1(SHEET_FORMAT_A1[d.sheetFormat])} = ${formatA1(a1Equivalent(d.sheetFormat, d.sheetCount) ?? 0)} A1 equivalente`}
+            >
+              {formatA1(a1Equivalent(d.sheetFormat, d.sheetCount) ?? 0)} A1
+            </span>
+          ) : null}
         </FieldTd>
       ) : (
         <Td className="text-center">
