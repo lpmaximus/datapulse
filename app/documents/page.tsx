@@ -34,7 +34,9 @@ export default async function DocumentsPage({
       ...(filter === "review" ? { revisions: { some: { status: "IN_REVIEW" } } } : {}),
       ...documentSearchFilter(q, true),
     },
-    orderBy: { createdAt: "desc" },
+    // O id desempata: a carga da LD cria todos os documentos no mesmo
+    // instante, e sem critério estável a linha editada pulava de lugar.
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     take: 200,
     select: DOCUMENT_SELECT,
   });
