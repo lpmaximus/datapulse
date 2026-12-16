@@ -36,3 +36,29 @@ test("sem coluna de descrição devolve erro", () => {
   assert.equal(rows.length, 0);
   assert.equal(errors.length, 1);
 });
+
+test("lê os dois códigos (cliente e projetista) e exige ao menos um", () => {
+  const grid = [
+    ["Nº do cliente", "Nº da projetista", "Descrição"],
+    ["DES-INF-03-29-LC1-430-287-002-2026", "L2-PE-001", "Pontilhão — forma"],
+    [null, "L2-PE-002", "Pontilhão — armadura"],
+    ["MCC-INF-03-29-LC1-430-287-001-2026", null, "Memória de cálculo"],
+    [null, null, "Sem código"],
+  ];
+  const { rows, errors, detectedColumns } = parseDocumentList(grid);
+  assert.equal(detectedColumns.clientNumber, "Nº do cliente");
+  assert.equal(detectedColumns.number, "Nº da projetista");
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].clientNumber, "DES-INF-03-29-LC1-430-287-002-2026");
+  assert.equal(rows[0].number, "L2-PE-001");
+  assert.equal(rows[1].clientNumber, null);
+  assert.equal(rows[2].number, null);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /sem nº do cliente/);
+});
+
+test("coluna Nº genérica continua sendo o código da projetista", () => {
+  const { rows } = parseDocumentList([["Nº", "Descrição"], ["X-1", "Doc"]]);
+  assert.equal(rows[0].number, "X-1");
+  assert.equal(rows[0].clientNumber, null);
+});

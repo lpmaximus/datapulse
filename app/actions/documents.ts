@@ -92,9 +92,13 @@ export async function createDocument(
   const projectId = str(formData, "projectId");
   const name = str(formData, "name");
   const number = str(formData, "number");
+  const clientNumber = str(formData, "clientNumber");
 
   if (!projectId) return { error: "Selecione o projeto." };
   if (!name) return { error: "Informe ao menos o nome do documento." };
+  if (!number && !clientNumber) {
+    return { error: "Informe o nº do cliente ou o nº da projetista (ao menos um)." };
+  }
 
   // Documento/revisão não têm organizationId próprio — herdam o escopo do
   // projeto. Por isso o projeto precisa ser confirmado como da organização
@@ -142,8 +146,16 @@ export async function createDocument(
   // O que identifica é o par número + nome, não o número sozinho: o mesmo
   // código costuma existir em mais de um arquivo (.dwg, .pdf, .ifc) e cada um
   // tem seu próprio trâmite — é assim no controle que os clientes já mantêm.
+  // Com dois códigos, basta um deles coincidir (com o mesmo nome).
   const clash = await prisma.document.findFirst({
-    where: { projectId, name, ...(number ? { number } : {}) },
+    where: {
+      projectId,
+      name: { equals: name, mode: "insensitive" },
+      OR: [
+        ...(number ? [{ number: { equals: number, mode: "insensitive" as const } }] : []),
+        ...(clientNumber ? [{ clientNumber: { equals: clientNumber, mode: "insensitive" as const } }] : []),
+      ],
+    },
     select: { id: true },
   });
   if (clash) {
@@ -180,6 +192,7 @@ export async function createDocument(
       projectId,
       name,
       number: number || null,
+      clientNumber: clientNumber || null,
       type: str(formData, "type") || null,
       sheetFormat: parseSheetFormat(str(formData, "sheetFormat")),
       sheetCount: parseSheetCount(str(formData, "sheetCount")),
@@ -1034,7 +1047,13 @@ export async function updateDocumentMetadata(formData: FormData): Promise<void> 
     where: { id: documentId },
     data: {
       name: str(formData, "name") || undefined,
-      number: str(formData, "number") || null,
+      // Ao menos um código fica: apagar os dois de uma vez é ignorado.
+      ...(str(formData, "number") || str(formData, "clientNumber")
+        ? {
+            number: str(formData, "number") || null,
+            clientNumber: str(formData, "clientNumber") || null,
+          }
+        : {}),
       type: str(formData, "type") || null,
       sheetFormat: parseSheetFormat(str(formData, "sheetFormat")),
       sheetCount: parseSheetCount(str(formData, "sheetCount")),

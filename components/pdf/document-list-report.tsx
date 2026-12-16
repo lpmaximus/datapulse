@@ -1,7 +1,13 @@
 import React from "react";
 import { Text, View } from "@react-pdf/renderer";
 import type { DocumentTableRow, RevisionRow } from "@/types/models";
-import { a1Equivalent, formatA1, sumA1Equivalent } from "@/lib/documents";
+import {
+  a1Equivalent,
+  formatA1,
+  primaryDocumentCode,
+  secondaryDocumentCode,
+  sumA1Equivalent,
+} from "@/lib/documents";
 import {
   COLORS,
   Kpi,
@@ -75,7 +81,11 @@ export function DocumentListReportPdf({
           {
             header: "Documento",
             w: 4.2,
-            render: (d: DocumentTableRow) => `${d.number ? d.number + " - " : ""}${d.name}`,
+            render: (d: DocumentTableRow) => {
+              const code = primaryDocumentCode(d);
+              const proj = secondaryDocumentCode(d);
+              return `${code ? code + " - " : ""}${d.name}${proj ? ` (proj.: ${proj})` : ""}`;
+            },
           },
           { header: "Projeto", w: 2.4, render: (d: DocumentTableRow) => d.project.name },
           { header: "Disc.", w: 0.9, render: (d: DocumentTableRow) => d.discipline?.tag ?? "-" },

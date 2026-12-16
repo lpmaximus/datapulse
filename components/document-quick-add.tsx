@@ -90,7 +90,7 @@ function DocumentEntryRow({
   }, [state.at]);
 
   useEffect(() => {
-    rowRef.current?.querySelector<HTMLInputElement>('[name="number"]')?.focus();
+    rowRef.current?.querySelector<HTMLInputElement>('[name="clientNumber"]')?.focus();
   }, []);
 
   return (
@@ -106,13 +106,24 @@ function DocumentEntryRow({
         <EntryCell>
           <div className="flex">
             <div className="relative shrink-0" style={{ width: numberWidth }}>
-              <input
-                form={formId}
-                name="number"
-                aria-label="Nº do documento"
-                placeholder="Nº"
-                className={cellInput + " border-r border-line"}
-              />
+              <div className="flex">
+                <input
+                  form={formId}
+                  name="clientNumber"
+                  aria-label="Nº do cliente"
+                  placeholder="Nº cliente"
+                  title="Nº do cliente (informe ao menos um dos dois códigos)"
+                  className={cellInput + " w-1/2 min-w-0 border-r border-line"}
+                />
+                <input
+                  form={formId}
+                  name="number"
+                  aria-label="Nº da projetista"
+                  placeholder="Nº projetista"
+                  title="Nº da projetista"
+                  className={cellInput + " w-1/2 min-w-0 border-r border-line"}
+                />
+              </div>
               <ColumnResizeHandle
                 getStartWidth={(cell) => cell.getBoundingClientRect().width}
                 onCommit={setNumberWidth}

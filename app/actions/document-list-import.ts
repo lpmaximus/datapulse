@@ -26,7 +26,8 @@ const MAX_ROWS = 1000;
  *
  * Cada linha vira um documento com a revisão inicial e o evento CREATED, igual
  * ao cadastro rápido. Documento já existente no projeto (mesmo nº + nome) é
- * pulado — reimportar a lista depois de ela crescer só acrescenta o que falta.
+ * pulado (mesmo nome e um dos códigos igual) — reimportar a lista depois de
+ * ela crescer só acrescenta o que falta.
  */
 export async function importDocumentList(
   _prev: DocumentListImportState,
@@ -74,7 +75,7 @@ export async function importDocumentList(
     }),
     prisma.document.findMany({
       where: { projectId },
-      select: { number: true, name: true },
+      select: { number: true, clientNumber: true, name: true },
     }),
   ]);
   const discByKey = new Map<string, string>();
@@ -82,15 +83,26 @@ export async function importDocumentList(
     discByKey.set(normalizeName(d.tag), d.id);
     discByKey.set(normalizeName(d.name), d.id);
   }
-  const existingKeys = new Set(
-    (existing as { number: string | null; name: string }[]).map((d) => `${(d.number ?? "").toLowerCase()}|${d.name.toLowerCase()}`),
-  );
+  // Já existe se o nome bate e ao menos um dos códigos informados também.
+  const existingKeys = new Set<string>();
+  for (const d of existing as { number: string | null; clientNumber: string | null; name: string }[]) {
+    const n = d.name.toLowerCase();
+    if (d.number) existingKeys.add(`p:${d.number.toLowerCase()}|${n}`);
+    if (d.clientNumber) existingKeys.add(`c:${d.clientNumber.toLowerCase()}|${n}`);
+  }
+  const alreadyThere = (row: { number: string | null; clientNumber: string | null; name: string }) => {
+    const n = row.name.toLowerCase();
+    return (
+      (!!row.number && existingKeys.has(`p:${row.number.toLowerCase()}|${n}`)) ||
+      (!!row.clientNumber && existingKeys.has(`c:${row.clientNumber.toLowerCase()}|${n}`))
+    );
+  };
 
   const warnings = parsed.errors.map((e) => `Linha ${e.line}: ${e.message}`);
   let skippedExisting = 0;
   const toCreate = [];
   for (const row of parsed.rows) {
-    if (existingKeys.has(`${(row.number ?? "").toLowerCase()}|${row.name.toLowerCase()}`)) {
+    if (alreadyThere(row)) {
       skippedExisting += 1;
       continue;
     }
@@ -112,6 +124,7 @@ export async function importDocumentList(
           projectId,
           name: row.name,
           number: row.number,
+          clientNumber: row.clientNumber,
           type: row.type,
           sheetFormat: row.sheetFormat,
           sheetCount: row.sheetCount,

@@ -268,12 +268,13 @@ test("busca vazia não filtra nada", () => {
   assert.deepEqual(documentSearchFilter("   "), {}, "espaço em branco não é busca");
 });
 
-test("busca cobre número, nome, tipo e disciplina", () => {
+test("busca cobre os dois códigos, nome, tipo e disciplina", () => {
   const { OR } = documentSearchFilter("ele");
   const campos = OR.map((c) => Object.keys(c)[0]);
-  assert.deepEqual(campos, ["number", "name", "type", "discipline", "discipline"]);
+  assert.deepEqual(campos, ["number", "clientNumber", "name", "type", "discipline", "discipline"]);
   assert.deepEqual(OR[0].number, { contains: "ele", mode: "insensitive" });
-  assert.deepEqual(OR[3].discipline, { tag: { contains: "ele", mode: "insensitive" } });
+  assert.deepEqual(OR[1].clientNumber, { contains: "ele", mode: "insensitive" });
+  assert.deepEqual(OR[4].discipline, { tag: { contains: "ele", mode: "insensitive" } });
 });
 
 test("projeto só entra na busca da visão geral", () => {
@@ -504,4 +505,13 @@ test("dias em análise saem das datas, não do número gravado no evento", () =>
   assert.equal(daysInReview(passages), 17 + 6);
   // O campo gravado ficou para trás: é por isso que a tela não usa mais ele.
   assert.equal(summarizeCycles(transitions).totalDaysInReview, 0);
+});
+
+test("código em destaque é o do cliente; o da projetista vira secundário", async () => {
+  const { primaryDocumentCode, secondaryDocumentCode } = await import("../lib/documents.ts");
+  assert.equal(primaryDocumentCode({ number: "P-1", clientNumber: "C-1" }), "C-1");
+  assert.equal(secondaryDocumentCode({ number: "P-1", clientNumber: "C-1" }), "P-1");
+  assert.equal(primaryDocumentCode({ number: "P-1", clientNumber: null }), "P-1");
+  assert.equal(secondaryDocumentCode({ number: "P-1", clientNumber: null }), null);
+  assert.equal(primaryDocumentCode({ number: null }), null);
 });

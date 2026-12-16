@@ -31,6 +31,7 @@ export function DocumentTable({
 export const DOCUMENT_SELECT = {
   id: true,
   number: true,
+  clientNumber: true,
   name: true,
   type: true,
   sheetFormat: true,

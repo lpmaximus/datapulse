@@ -300,7 +300,7 @@ test("projeto com o ciclo desligado: revisão vai direto ao cliente", async () =
   const pk = await prisma.milestone.create({
     data: { projectId: solo.id, name: "Pacote solo", type: "Pacote de revisão", parentId: mc.id },
   });
-  await docs.createDocument({}, fd({ projectId: solo.id, name: "Memorial", responsibleId: p1.id }));
+  await docs.createDocument({}, fd({ projectId: solo.id, name: "Memorial", clientNumber: "CLI-MC-001", responsibleId: p1.id }));
   const r = await prisma.documentRevision.findFirstOrThrow({ where: { document: { projectId: solo.id } } });
   assert.equal(r.internalReview, false);
   as(p1);
@@ -317,7 +317,7 @@ test("cancelamento exige motivo; reativar exige motivo", async () => {
   });
   const mc = await prisma.milestone.create({ data: { projectId: solo.id, name: "Marco c" } });
   const pk = await prisma.milestone.create({ data: { projectId: solo.id, name: "Pacote c", type: "Pacote de revisão", parentId: mc.id } });
-  await docs.createDocument({}, fd({ projectId: solo.id, name: "Lista" }));
+  await docs.createDocument({}, fd({ projectId: solo.id, name: "Lista", number: "PRJ-LD-001" }));
   const d = await prisma.document.findFirstOrThrow({ where: { projectId: solo.id } });
   const r = await prisma.documentRevision.findFirstOrThrow({ where: { documentId: d.id } });
   assert.deepEqual(await docs.submitRevision({}, fd({ revisionId: r.id, packageId: pk.id })), { ok: true });
