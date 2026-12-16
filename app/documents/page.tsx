@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser, canManageProjects } from "@/lib/authz";
 import { Empty, Card } from "@/components/ui";
 import { Toolbar } from "@/components/table-ui";
-import { DocumentTable, DOCUMENT_SELECT, currentRevision } from "@/components/document-table";
+import { DocumentTable, loadBatchAnalysisCodes, DOCUMENT_SELECT, currentRevision } from "@/components/document-table";
 import { Modal } from "@/components/modal";
 import { DocumentDetail } from "@/components/document-detail";
 import { daysBetween, documentSearchFilter } from "@/lib/documents";
@@ -127,6 +127,7 @@ export default async function DocumentsPage({
             showProject
             quickAdd={canManage ? { projects, packages, disciplines } : undefined}
             canDelete={canManage}
+            analysisCodes={await loadBatchAnalysisCodes(user)}
           />
         )}
       </div>

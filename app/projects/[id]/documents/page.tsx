@@ -8,7 +8,7 @@ import { isProjectWritable } from "@/lib/tasks";
 import { ReadOnlyBanner } from "@/components/task-ui";
 import { Empty } from "@/components/ui";
 import { Toolbar } from "@/components/table-ui";
-import { DocumentTable, DOCUMENT_SELECT } from "@/components/document-table";
+import { DocumentTable, loadBatchAnalysisCodes, DOCUMENT_SELECT } from "@/components/document-table";
 import { Modal } from "@/components/modal";
 import { DocumentDetail } from "@/components/document-detail";
 import { TaskDetail } from "@/components/task-detail";
@@ -135,6 +135,7 @@ export default async function ProjectDocumentsPage({
             documents={documents}
             quickAdd={canManage ? { projectId: id, packages, disciplines } : undefined}
             canDelete={canManage}
+            analysisCodes={await loadBatchAnalysisCodes(user)}
           />
         )}
       </div>
