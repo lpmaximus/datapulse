@@ -46,6 +46,7 @@ import {
   type NewRevisionMode,
 } from "@/lib/revision-lifecycle";
 import { blockersForRelease } from "@/lib/markups";
+import type { SessionUser } from "@/lib/session";
 
 function str(fd: FormData, key: string): string {
   return String(fd.get(key) ?? "").trim();
@@ -537,48 +538,42 @@ export async function submitRevision(
   return { ok: true };
 }
 
+type AnalysisCodeRow = { id: string; tag: string; name: string; effect: string; isActive: boolean };
+
+type AppliedAnalysis =
+  | { error: string }
+  | { ok: true; documentId: string; projectId: string; milestoneId: string | null };
+
 /**
- * Registra o parecer do especialista.
- *
- * O que a ação faz é determinado pelo EFEITO do código escolhido, não pelo
- * código em si — é o que permite ao cliente cadastrar códigos próprios sem
- * alterar o código-fonte.
+ * Núcleo do parecer: valida e grava uma revisão. Não recalcula pacotes, DRI
+ * nem cronograma — quem chama faz isso uma vez só (no lote, ao final).
  */
-export async function recordAnalysis(
-  _prev: TransitionState,
-  formData: FormData,
-): Promise<TransitionState> {
-  const user = await requireWriter();
-
-  const revisionId = str(formData, "revisionId");
-  const analysisCodeId = str(formData, "analysisCodeId");
-  if (!revisionId || !analysisCodeId) return { error: "Dados incompletos." };
-
-  const [revision, code] = await Promise.all([
-    prisma.documentRevision.findUnique({
-      where: { id: revisionId },
-      select: {
-        id: true,
-        status: true,
-        round: true,
-        inReviewSince: true,
-        specialistId: true,
-        milestoneId: true,
-        document: {
-          select: {
-            id: true,
-            projectId: true,
-            responsibleId: true,
-            project: { select: { status: true, organizationId: true } },
-          },
+async function applyAnalysis(
+  user: SessionUser,
+  revisionId: string,
+  code: AnalysisCodeRow | null,
+  comment: string,
+  occurredAt: string,
+): Promise<AppliedAnalysis> {
+  const revision = await prisma.documentRevision.findUnique({
+    where: { id: revisionId },
+    select: {
+      id: true,
+      status: true,
+      round: true,
+      inReviewSince: true,
+      specialistId: true,
+      milestoneId: true,
+      document: {
+        select: {
+          id: true,
+          projectId: true,
+          responsibleId: true,
+          project: { select: { status: true, organizationId: true } },
         },
       },
-    }),
-    prisma.analysisCode.findFirst({
-      where: { id: analysisCodeId, organizationId: user.organizationId },
-      select: { id: true, tag: true, name: true, effect: true, isActive: true },
-    }),
-  ]);
+    },
+  });
 
   if (!revision) return { error: "Revisão não encontrada." };
   if (
@@ -609,13 +604,13 @@ export async function recordAnalysis(
       error: `O parecer "${code.tag}" não se aplica a uma revisão em "${fromStatus}". Recarregue a tela.`,
     };
   }
-  if (action === "CANCELLED" && !str(formData, "comment")) {
+  if (action === "CANCELLED" && !comment) {
     return { error: "Informe o motivo do cancelamento." };
   }
 
   // Data do retorno informada no formulário (padrão: agora). Não pode ser
   // anterior ao envio para análise nem futura.
-  const when = resolveActionDate(str(formData, "occurredAt"), new Date(), revision.inReviewSince, "o envio para análise");
+  const when = resolveActionDate(occurredAt, new Date(), revision.inReviewSince, "o envio para análise");
   if ("error" in when) return { error: when.error };
   const at = when.at;
   const now = new Date();
@@ -633,7 +628,7 @@ export async function recordAnalysis(
         analysisCodeTag: code.tag,
         actorId: user.id,
         actorName: user.name,
-        comment: str(formData, "comment") || null,
+        comment: comment || null,
         daysInPreviousStage: daysBetween(at, revision.inReviewSince),
         createdAt: at,
       },
@@ -658,15 +653,64 @@ export async function recordAnalysis(
     }),
   ]);
 
-  await recomputePackages([revision.milestoneId]);
-  await syncActivityOfDocument(revision.document.id).catch(() => undefined);
-  await recalculateProjectDRI(revision.document.projectId);
+  return {
+    ok: true,
+    documentId: revision.document.id,
+    projectId: revision.document.projectId,
+    milestoneId: revision.milestoneId,
+  };
+}
 
-  revalidatePath(`/documents/${revision.document.id}`);
-  revalidatePath(`/projects/${revision.document.projectId}/documents`);
+function loadAnalysisCode(user: SessionUser, analysisCodeId: string) {
+  return prisma.analysisCode.findFirst({
+    where: { id: analysisCodeId, organizationId: user.organizationId },
+    select: { id: true, tag: true, name: true, effect: true, isActive: true },
+  });
+}
+
+/** Recalcula o que depende do parecer, uma vez por pacote, documento e projeto. */
+async function afterAnalysis(applied: { documentId: string; projectId: string; milestoneId: string | null }[]) {
+  if (!applied.length) return;
+  await recomputePackages([...new Set(applied.map((a) => a.milestoneId))]);
+  for (const documentId of new Set(applied.map((a) => a.documentId))) {
+    await syncActivityOfDocument(documentId).catch(() => undefined);
+    revalidatePath(`/documents/${documentId}`);
+  }
+  for (const projectId of new Set(applied.map((a) => a.projectId))) {
+    await recalculateProjectDRI(projectId);
+    revalidatePath(`/projects/${projectId}/documents`);
+    revalidatePackages(projectId);
+  }
   revalidatePath("/documents");
-  revalidatePackages(revision.document.projectId);
+}
 
+/**
+ * Registra o parecer do especialista.
+ *
+ * O que a ação faz é determinado pelo EFEITO do código escolhido, não pelo
+ * código em si — é o que permite ao cliente cadastrar códigos próprios sem
+ * alterar o código-fonte.
+ */
+export async function recordAnalysis(
+  _prev: TransitionState,
+  formData: FormData,
+): Promise<TransitionState> {
+  const user = await requireWriter();
+
+  const revisionId = str(formData, "revisionId");
+  const analysisCodeId = str(formData, "analysisCodeId");
+  if (!revisionId || !analysisCodeId) return { error: "Dados incompletos." };
+
+  const code = await loadAnalysisCode(user, analysisCodeId);
+  const result = await applyAnalysis(
+    user,
+    revisionId,
+    code,
+    str(formData, "comment"),
+    str(formData, "occurredAt"),
+  );
+  if ("error" in result) return { error: result.error };
+  await afterAnalysis([result]);
   return { ok: true };
 }
 
@@ -1180,6 +1224,16 @@ export async function deleteDocument(formData: FormData): Promise<DeleteResult> 
   const documentId = str(formData, "documentId");
   if (!documentId) return { error: "Documento não identificado." };
 
+  const result = await removeDocument(user, documentId);
+  if ("error" in result) return { error: result.error };
+  await afterRemoval([result]);
+  return { ok: true };
+}
+
+type RemovedDocument = { error: string } | { ok: true; projectId: string; milestoneIds: string[] };
+
+/** Núcleo da exclusão: valida, apaga o documento e os PDFs. Sem recálculo. */
+async function removeDocument(user: SessionUser, documentId: string): Promise<RemovedDocument> {
   const doc = await prisma.document.findUnique({
     where: { id: documentId },
     select: {
@@ -1207,13 +1261,111 @@ export async function deleteDocument(formData: FormData): Promise<DeleteResult> 
       /* melhor esforço: sobra aparece na rotina de órfãos do /admin */
     }
   }
-  await recomputePackages(doc.revisions.map((r) => r.milestoneId));
-  revalidatePackages(doc.projectId);
+  return {
+    ok: true,
+    projectId: doc.projectId,
+    milestoneIds: doc.revisions.map((r) => r.milestoneId).filter((m): m is string => m != null),
+  };
+}
 
-  revalidatePath(`/projects/${doc.projectId}/documents`);
+async function afterRemoval(removed: { projectId: string; milestoneIds: string[] }[]) {
+  if (!removed.length) return;
+  await recomputePackages([...new Set(removed.flatMap((r) => r.milestoneIds))]);
+  for (const projectId of new Set(removed.map((r) => r.projectId))) {
+    revalidatePackages(projectId);
+    revalidatePath(`/projects/${projectId}/documents`);
+  }
   revalidatePath("/documents");
   revalidatePath("/my-work");
-  return { ok: true };
+}
+
+/** Limite por lote: uma ação de servidor não deve passar do tempo da Vercel. */
+const BATCH_LIMIT = 200;
+
+export interface BatchState {
+  error?: string;
+  /** Quantos documentos a ação alcançou. */
+  done?: number;
+  /** Documentos recusados, com o motivo — os outros seguem. */
+  skipped?: { label: string; reason: string }[];
+  /** Muda a cada execução: gatilho para a tela limpar a seleção. */
+  at?: number;
+}
+
+/**
+ * Ação em lote sobre os documentos selecionados na lista: parecer (aprova,
+ * comenta, reprova, cancela — pelo código escolhido) na revisão vigente, ou
+ * exclusão. Cada documento passa pelas MESMAS regras da ação individual; o
+ * que não puder receber a ação é pulado e listado, os demais seguem.
+ */
+export async function batchDocuments(_prev: BatchState, formData: FormData): Promise<BatchState> {
+  const op = str(formData, "op");
+  const ids = [...new Set(formData.getAll("documentId").map((v) => String(v).trim()).filter(Boolean))];
+  if (!ids.length) return { error: "Nenhum documento selecionado." };
+  if (ids.length > BATCH_LIMIT) return { error: `Selecione no máximo ${BATCH_LIMIT} documentos por vez.` };
+
+  const user = op === "delete" ? await requireRole(["ADMIN", "MANAGER"]) : await requireWriter();
+
+  // Rótulos para o relatório do que foi pulado (só da própria organização).
+  const docs = await prisma.document.findMany({
+    where: { id: { in: ids }, project: { organizationId: user.organizationId } },
+    select: {
+      id: true,
+      number: true,
+      clientNumber: true,
+      name: true,
+      revisions: { orderBy: { sequence: "desc" }, take: 1, select: { id: true, name: true, status: true } },
+    },
+  });
+  const byId = new Map(docs.map((d) => [d.id, { ...d, label: d.clientNumber || d.number || d.name }]));
+  const skipped: { label: string; reason: string }[] = [];
+
+  if (op === "delete") {
+    if (str(formData, "confirm") !== "EXCLUIR") return { error: "Confirme a exclusão." };
+    const removed: { projectId: string; milestoneIds: string[] }[] = [];
+    for (const id of ids) {
+      const d = byId.get(id);
+      if (!d) {
+        skipped.push({ label: id, reason: "Documento não encontrado." });
+        continue;
+      }
+      const r = await removeDocument(user, id);
+      if ("error" in r) skipped.push({ label: d.label, reason: r.error });
+      else removed.push(r);
+    }
+    await afterRemoval(removed);
+    return { done: removed.length, skipped, at: Date.now() };
+  }
+
+  if (op === "analysis") {
+    const analysisCodeId = str(formData, "analysisCodeId");
+    if (!analysisCodeId) return { error: "Escolha o parecer." };
+    const code = await loadAnalysisCode(user, analysisCodeId);
+    if (!code || !code.isActive) return { error: "Código de análise inválido." };
+    const comment = str(formData, "comment");
+    const occurredAt = str(formData, "occurredAt");
+
+    const applied: { documentId: string; projectId: string; milestoneId: string | null }[] = [];
+    for (const id of ids) {
+      const d = byId.get(id);
+      const rev = d?.revisions[0];
+      if (!d || !rev) {
+        skipped.push({ label: d?.label ?? id, reason: "Documento sem revisão." });
+        continue;
+      }
+      if (rev.status !== "IN_REVIEW") {
+        skipped.push({ label: `${d.label} ${rev.name}`, reason: "Revisão vigente não está em análise." });
+        continue;
+      }
+      const r = await applyAnalysis(user, rev.id, code, comment, occurredAt);
+      if ("error" in r) skipped.push({ label: `${d.label} ${rev.name}`, reason: r.error });
+      else applied.push(r);
+    }
+    await afterAnalysis(applied);
+    return { done: applied.length, skipped, at: Date.now() };
+  }
+
+  return { error: "Ação desconhecida." };
 }
 
 /**

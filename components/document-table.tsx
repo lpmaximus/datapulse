@@ -1,6 +1,9 @@
 import { DocumentBoard } from "@/components/document-board";
+import { prisma } from "@/lib/prisma";
+import type { SessionUser } from "@/lib/session";
 import type { DocumentQuickAddConfig } from "@/components/document-quick-add";
 import type { DocumentTableRow, RevisionRow } from "@/types/models";
+import type { AnalysisCodeLike } from "@/lib/documents";
 
 /** Revisão vigente = a de maior sequência. */
 export function currentRevision(doc: DocumentTableRow): RevisionRow | null {
@@ -17,14 +20,22 @@ export function DocumentTable({
   showProject = false,
   quickAdd,
   canDelete = false,
+  analysisCodes,
 }: {
   documents: DocumentTableRow[];
   showProject?: boolean;
   quickAdd?: DocumentQuickAddConfig;
   canDelete?: boolean;
+  analysisCodes?: AnalysisCodeLike[];
 }) {
   return (
-    <DocumentBoard documents={documents} showProject={showProject} quickAdd={quickAdd} canDelete={canDelete} />
+    <DocumentBoard
+      documents={documents}
+      showProject={showProject}
+      quickAdd={quickAdd}
+      canDelete={canDelete}
+      analysisCodes={analysisCodes}
+    />
   );
 }
 
@@ -63,3 +74,17 @@ export const DOCUMENT_SELECT = {
     },
   },
 } as const;
+
+/**
+ * Códigos de parecer para a ação em lote. Só para quem escreve (Executivo e
+ * Planejamento não dão parecer); o servidor ainda confere, revisão a revisão,
+ * se a pessoa é o especialista designado.
+ */
+export async function loadBatchAnalysisCodes(user: SessionUser): Promise<AnalysisCodeLike[] | undefined> {
+  if (user.role === "EXECUTIVE" || user.role === "PLANNING") return undefined;
+  return prisma.analysisCode.findMany({
+    where: { isActive: true, organizationId: user.organizationId },
+    orderBy: { sortOrder: "asc" },
+    select: { id: true, tag: true, name: true, effect: true },
+  });
+}

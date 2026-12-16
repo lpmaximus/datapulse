@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useMemo, useState } from "react";
 import clsx from "clsx";
-import { AlertCircle, Check, ChevronDown, Printer, X } from "lucide-react";
+import { AlertCircle, Check, ChevronDown } from "lucide-react";
+import { DocumentBatchBar } from "@/components/document-batch-bar";
 import { ResizableTable, Th, Td, RowCheckbox } from "@/components/table-ui";
 import { DocumentQuickAdd, type DocumentQuickAddConfig } from "@/components/document-quick-add";
 import { DeleteButton } from "@/components/delete-button";
@@ -26,6 +27,7 @@ import {
   sumA1Equivalent,
   primaryDocumentCode,
   secondaryDocumentCode,
+  type AnalysisCodeLike,
 } from "@/lib/documents";
 import { formatDate } from "@/lib/format";
 import type { DocumentTableRow, RevisionRow } from "@/types/models";
@@ -61,11 +63,14 @@ export function DocumentBoard({
   showProject = false,
   quickAdd,
   canDelete = false,
+  analysisCodes,
 }: {
   documents: DocumentTableRow[];
   showProject?: boolean;
-  /** Mostra o botão de excluir em cada linha. */
+  /** Mostra o botão de excluir em cada linha e a exclusão em lote. */
   canDelete?: boolean;
+  /** Códigos de parecer: presentes, a seleção permite parecer em lote. */
+  analysisCodes?: AnalysisCodeLike[];
   /** Linha de cadastro direto, exibida ao final do grupo "Em andamento". */
   quickAdd?: DocumentQuickAddConfig;
 }) {
@@ -84,10 +89,9 @@ export function DocumentBoard({
     },
   ];
 
-  // Seleção em massa: decorativa até aqui (RowCheckbox sem estado). Única
-  // ação em lote por enquanto é imprimir a lista dos selecionados — por isso
-  // o estado mora no quadro inteiro (as duas tabelas, Em andamento e
-  // Concluídos, somam para o mesmo PDF), não em cada BoardGroup.
+  // Seleção em massa: imprimir, parecer e excluir em lote. O estado mora no
+  // quadro inteiro (as duas tabelas, Em andamento e Concluídos, somam para a
+  // mesma ação), não em cada BoardGroup.
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const validIds = useMemo(() => new Set(documents.map((d) => d.id)), [documents]);
 
@@ -114,34 +118,19 @@ export function DocumentBoard({
   // Busca/filtro troca a lista de documentos sob o mesmo componente — tira
   // da seleção quem saiu da lista, para o contador e o PDF não mentirem.
   const selectedHere = [...selected].filter((id) => validIds.has(id));
+  const inReviewCount = documents.filter(
+    (d) => selected.has(d.id) && currentRevision(d)?.status === "IN_REVIEW",
+  ).length;
 
   return (
     <div className="space-y-3 py-2">
-      {selectedHere.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent/5 px-3 py-2 text-sm">
-          <span className="font-medium text-ink">
-            {selectedHere.length} documento{selectedHere.length === 1 ? "" : "s"} selecionado
-            {selectedHere.length === 1 ? "" : "s"}
-          </span>
-          <a
-            href={`/api/reports/documents?ids=${selectedHere.join(",")}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-md bg-ink px-2.5 py-1 text-xs font-medium text-white hover:bg-ink/90"
-          >
-            <Printer size={13} />
-            Imprimir lista
-          </a>
-          <button
-            type="button"
-            onClick={() => setSelected(new Set())}
-            className="inline-flex items-center gap-1 text-xs text-ink-faint hover:text-ink"
-          >
-            <X size={13} />
-            Limpar seleção
-          </button>
-        </div>
-      ) : null}
+      <DocumentBatchBar
+        ids={selectedHere}
+        inReviewCount={inReviewCount}
+        analysisCodes={analysisCodes}
+        canDelete={canDelete}
+        onClear={() => setSelected(new Set())}
+      />
 
       <div className="space-y-8">
         {groups
