@@ -133,6 +133,25 @@ export function ScheduleGrid({
   const [reason, setReason] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
+  /** Resumos recolhidos: as linhas abaixo deles somem da grade. */
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const visibleRows = useMemo(() => {
+    const out: ScheduleGridRow[] = [];
+    let hideBelow: number | null = null;
+    for (const r of rows) {
+      if (hideBelow != null && r.depth > hideBelow) continue;
+      hideBelow = null;
+      out.push(r);
+      if (r.summary && folded.has(r.id)) hideBelow = r.depth;
+    }
+    return out;
+  }, [rows, folded]);
+  function toggleFold(id: string) {
+    const n = new Set(folded);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    setFolded(n);
+  }
   const [linking, setLinking] = useState<string | null>(null);
   const [linkSel, setLinkSel] = useState<Set<string>>(new Set());
   const [linkFilter, setLinkFilter] = useState("");
@@ -308,7 +327,7 @@ export function ScheduleGrid({
               <th className="w-20 px-2 py-2 text-right" title="Dias úteis">Duração</th>
               <th className="w-32 px-2 py-2 text-left">Início</th>
               <th className="w-32 px-2 py-2 text-left">Término</th>
-              <th className="w-32 px-2 py-2 text-left" title="Ex.: 3, 3TI+2, 5II, 7TT-1">Predecessoras</th>
+              <th className="w-32 px-2 py-2 text-left" title="Pelo código EDT. Ex.: 1.5.1.1, 1.5.1.1TI+2, 1.5.2II, 1.5.3TT-1">Predecessoras</th>
               <th className="w-20 px-2 py-2 text-right">Pessoas</th>
               <th className="w-24 px-2 py-2 text-right">HH</th>
               <th className="w-16 px-2 py-2 text-center" title="Duração calculada pelo HH ÷ (8 h × pessoas)">Pelo HH</th>
@@ -317,7 +336,7 @@ export function ScheduleGrid({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {visibleRows.map((r) => {
               const editable = canEdit && !r.summary;
               const key = [r.id, r.kind, r.start, r.finish, r.durationDays, r.predecessors, r.mode, r.crew, r.hh, r.durationFromHH, r.name].join("|");
               const expanded = open.has(r.id);
@@ -335,7 +354,18 @@ export function ScheduleGrid({
                     <td className="px-2 py-1 text-xs text-ink-soft">{r.wbs}</td>
                     <td className="px-1 py-0.5">
                       <div className="flex items-center gap-1" style={{ paddingLeft: r.depth * 16 }}>
-                        {r.docs.length || (!r.summary && canEdit) ? (
+                        {r.summary ? (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFold(r.id);
+                            }}
+                            className="text-ink-soft hover:text-accent"
+                            title={folded.has(r.id) ? "Mostrar as linhas deste resumo" : "Recolher as linhas deste resumo"}
+                          >
+                            {folded.has(r.id) ? <ChevronRight size={14} strokeWidth={2.5} /> : <ChevronDown size={14} strokeWidth={2.5} />}
+                          </button>
+                        ) : r.docs.length || canEdit ? (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -419,7 +449,7 @@ export function ScheduleGrid({
                       <EditCell type="date" value={r.finish ?? ""} disabled={!editable} onCommit={(v) => commit(r.id, { field: "finish", value: v })} />
                     </td>
                     <td className="px-1 py-0.5">
-                      <EditCell value={r.predecessors} disabled={!editable} placeholder={editable ? "ex.: 3TI+2" : ""} onCommit={(v) => commit(r.id, { field: "predecessors", value: v })} />
+                      <EditCell value={r.predecessors} disabled={!editable} placeholder={editable ? "ex.: 1.5.1.1TI+2" : ""} onCommit={(v) => commit(r.id, { field: "predecessors", value: v })} />
                     </td>
                     <td className="px-1 py-0.5">
                       <EditCell

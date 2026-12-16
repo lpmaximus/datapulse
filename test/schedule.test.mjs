@@ -126,13 +126,13 @@ test("prévia lista só o que mudou, com deslocamento em dias úteis", () => {
 });
 
 test("predecessoras em texto", () => {
-  const p = parsePredecessors("3; 5II+2, 7tt-1");
+  const p = parsePredecessors("3; 1.5.2II+2, 1.5.1.1.4tt-1");
   assert.equal(p.error, null);
   assert.deepEqual(p.items, [
-    { ref: 3, type: "FS", lagDays: 0 },
-    { ref: 5, type: "SS", lagDays: 2 },
-    { ref: 7, type: "FF", lagDays: -1 },
+    { ref: "3", type: "FS", lagDays: 0 },
+    { ref: "1.5.2", type: "SS", lagDays: 2 },
+    { ref: "1.5.1.1.4", type: "FF", lagDays: -1 },
   ]);
-  assert.equal(formatPredecessors(p.items), "3; 5II+2; 7TT-1");
+  assert.equal(formatPredecessors(p.items), "3; 1.5.2II+2; 1.5.1.1.4TT-1");
   assert.ok(parsePredecessors("abc").error);
 });

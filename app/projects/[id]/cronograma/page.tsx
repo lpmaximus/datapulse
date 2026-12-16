@@ -122,7 +122,7 @@ export default async function SchedulePage({
         </Link>
         <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.02em]">Cronograma</h1>
         <p className="mt-1 max-w-3xl text-sm text-ink-soft">
-          Edite direto na grade, como no Project: duração, início, término, predecessoras (ex.: 3, 3TI+2, 5II), pessoas e
+          Edite direto na grade, como no Project: duração, início, término, predecessoras pelo código EDT (ex.: 1.5.1.1, 1.5.1.1TI+2, 1.5.2II), pessoas e
           HH. Atividade automática é posicionada pelas predecessoras; manual fica nas datas digitadas. Antes de gravar, o
           sistema mostra o que se move. Calendário e HH por A1:{" "}
           <Link href={`/projects/${id}/prazos`} className="text-accent hover:underline">Prazos e avanço</Link>. Curva S e
