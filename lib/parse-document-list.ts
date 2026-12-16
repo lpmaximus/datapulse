@@ -8,7 +8,11 @@
  *
  * Modelo (cabeçalho em qualquer das 15 primeiras linhas; nomes tolerantes a
  * acento, caixa e sinônimos):
- *   Nº | Descrição (obrigatória) | Disciplina | Tipo | Formato | Folhas | Rev. | Prazo | Observações
+ *   Nº cliente | Nº projetista | Descrição (obrigatória) | Disciplina | Tipo | Formato | Folhas | Rev. | Prazo | Observações
+ *
+ * Cada documento tem dois códigos (cliente e projetista); a linha precisa de
+ * ao menos um. Uma coluna "Nº" genérica, sem dizer de quem, é lida como o
+ * código da projetista (era o único código antes de 16/12/2026).
  */
 
 import { normalizeHeader } from "./parse-systemic";
@@ -18,7 +22,10 @@ import { parseSheetCount, parseSheetFormat, type SheetFormat } from "./documents
 export interface DocumentListRow {
   /** Linha da planilha (1-based), para mensagens de erro. */
   line: number;
+  /** Código da projetista. */
   number: string | null;
+  /** Código do cliente. */
+  clientNumber: string | null;
   name: string;
   /** Texto digitado — sigla ou nome; o casamento com o cadastro é feito na ação. */
   discipline: string | null;
@@ -37,8 +44,19 @@ export interface DocumentListResult {
   detectedColumns: Record<string, string | null>;
 }
 
+// A ordem importa: os campos específicos (cliente, projetista) vêm antes do
+// "Nº" genérico, para "Nº do cliente" não cair no código da projetista.
 const SYNONYMS: Record<string, string[]> = {
-  number: ["n", "no", "num", "numero", "n documento", "numero do documento", "num doc", "codigo", "cod", "n do documento"],
+  clientNumber: [
+    "n cliente", "no cliente", "n do cliente", "numero cliente", "numero do cliente",
+    "codigo cliente", "codigo do cliente", "cod cliente", "num cliente", "num doc cliente",
+    "n documento cliente", "numero documento cliente",
+  ],
+  number: [
+    "n projetista", "no projetista", "n da projetista", "numero projetista", "numero da projetista",
+    "codigo projetista", "codigo da projetista", "cod projetista", "num projetista",
+    "n", "no", "num", "numero", "n documento", "numero do documento", "num doc", "codigo", "cod", "n do documento",
+  ],
   name: ["descricao", "nome", "titulo", "nome do documento", "descricao do documento", "documento"],
   discipline: ["disciplina", "disc", "sigla disciplina"],
   type: ["tipo", "tipo de documento"],
@@ -50,7 +68,8 @@ const SYNONYMS: Record<string, string[]> = {
 };
 
 const LABELS: Record<string, string> = {
-  number: "Nº",
+  clientNumber: "Nº do cliente",
+  number: "Nº da projetista",
   name: "Descrição",
   discipline: "Disciplina",
   type: "Tipo",
@@ -117,13 +136,18 @@ export function parseDocumentList(grid: Grid): DocumentListResult {
     const get = (f: string) => (f in cols! ? r[cols![f]] : null);
     const name = text(get("name"));
     const number = text(get("number"));
-    if (!name && !number && r.every((c) => text(c) === null)) continue; // linha em branco
+    const clientNumber = text(get("clientNumber"));
+    if (!name && !number && !clientNumber && r.every((c) => text(c) === null)) continue; // linha em branco
     if (!name) {
       errors.push({ line, message: "Sem descrição — linha ignorada." });
       continue;
     }
+    if (!number && !clientNumber) {
+      errors.push({ line, message: `"${name}" sem nº do cliente e sem nº da projetista — linha ignorada.` });
+      continue;
+    }
 
-    const key = `${(number ?? "").toLowerCase()}|${name.toLowerCase()}`;
+    const key = `${(clientNumber ?? "").toLowerCase()}|${(number ?? "").toLowerCase()}|${name.toLowerCase()}`;
     if (seen.has(key)) {
       errors.push({ line, message: `"${name}" repetido na planilha — linha ignorada.` });
       continue;
@@ -144,6 +168,7 @@ export function parseDocumentList(grid: Grid): DocumentListResult {
     rows.push({
       line,
       number,
+      clientNumber,
       name,
       discipline: text(get("discipline")),
       type: text(get("type")),

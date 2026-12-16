@@ -72,7 +72,7 @@ export function DocumentCreateForm({
       if (field) field.value = keep;
       lastProject.current = keep;
     }
-    (form.elements.namedItem("number") as HTMLInputElement | null)?.focus();
+    (form.elements.namedItem("clientNumber") as HTMLInputElement | null)?.focus();
   }, [state.at]);
 
   return (
@@ -138,10 +138,7 @@ export function DocumentCreateForm({
             </Field>
           </div>
 
-          <Field label="Nº do documento" hint="Como o cliente identifica.">
-            <input name="number" className={inputClass} placeholder="PE-ELE-001" />
-          </Field>
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-3">
             <Field label="Nome">
               <input
                 name="name"
@@ -151,6 +148,13 @@ export function DocumentCreateForm({
               />
             </Field>
           </div>
+
+          <Field label="Nº do cliente" hint="Código na numeração do cliente. Informe ao menos um dos dois.">
+            <input name="clientNumber" className={inputClass} placeholder="DES-INF-03-29-…" />
+          </Field>
+          <Field label="Nº da projetista" hint="Código na numeração interna da projetista.">
+            <input name="number" className={inputClass} placeholder="PE-ELE-001" />
+          </Field>
 
           <Field label="Disciplina">
             <select name="disciplineId" defaultValue="" className={inputClass}>

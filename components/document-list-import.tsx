@@ -39,9 +39,10 @@ export function DocumentListImport({ projectId }: { projectId: string }) {
       {open ? (
         <div className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-4">
           <p className="text-sm text-ink-soft">
-            Cadastre vários documentos de uma vez a partir da lista padronizada. Colunas: Nº, Descrição
-            (obrigatória), Disciplina, Tipo, Formato, Folhas, Rev., Prazo e Observações. Documentos que já
-            existem no projeto (mesmo nº e descrição) são pulados.
+            Cadastre vários documentos de uma vez a partir da lista padronizada. Colunas: Nº do cliente, Nº da
+            projetista (ao menos um dos dois), Descrição (obrigatória), Disciplina, Tipo, Formato, Folhas, Rev.,
+            Prazo e Observações. Documentos que já existem no projeto (mesma descrição e um dos códigos igual)
+            são pulados.
           </p>
           <a
             href="/api/templates/lista-documentos"

@@ -619,7 +619,10 @@ export interface PackageListRow {
 
 export interface DocumentTableRow {
   id: string;
+  /** Código da projetista. */
   number: string | null;
+  /** Código do cliente (em destaque quando existe). */
+  clientNumber: string | null;
   name: string;
   type: string | null;
   /** Formato da folha (A4–A0); base do A1 equivalente. */

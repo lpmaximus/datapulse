@@ -17,7 +17,8 @@ export async function GET() {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Lista de documentos");
   ws.columns = [
-    { header: "Nº", width: 22 },
+    { header: "Nº do cliente", width: 30 },
+    { header: "Nº da projetista", width: 26 },
     { header: "Descrição", width: 55 },
     { header: "Disciplina", width: 14 },
     { header: "Tipo", width: 20 },
@@ -31,16 +32,16 @@ export async function GET() {
   head.font = { bold: true, color: { argb: "FFFFFFFF" } };
   head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2F5BEA" } };
   ws.views = [{ state: "frozen", ySplit: 1 }];
-  ws.addRow(["EXEMPLO-001", "Planta de formas — pavimento térreo", disciplines[0]?.tag ?? "CIV", "Projeto executivo", "A1", 1, "A", null, null]);
+  ws.addRow(["CLI-EXEMPLO-001", "PRJ-EXEMPLO-001", "Planta de formas — pavimento térreo", disciplines[0]?.tag ?? "CIV", "Projeto executivo", "A1", 1, "A", null, null]);
 
   const rows = 500;
   for (let r = 2; r <= rows; r++) {
-    ws.getCell(r, 5).dataValidation = {
+    ws.getCell(r, 6).dataValidation = {
       type: "list",
       allowBlank: true,
       formulae: [`"${SHEET_FORMATS.join(",")}"`],
     };
-    ws.getCell(r, 8).numFmt = "dd/mm/yyyy";
+    ws.getCell(r, 9).numFmt = "dd/mm/yyyy";
   }
   if (disciplines.length > 0) {
     const ref = wb.addWorksheet("Disciplinas");
@@ -48,7 +49,7 @@ export async function GET() {
     for (const d of disciplines) ref.addRow([d.tag, d.name]);
     ref.columns = [{ width: 12 }, { width: 40 }];
     for (let r = 2; r <= rows; r++) {
-      ws.getCell(r, 3).dataValidation = {
+      ws.getCell(r, 4).dataValidation = {
         type: "list",
         allowBlank: true,
         formulae: [`Disciplinas!$A$2:$A$${disciplines.length + 1}`],

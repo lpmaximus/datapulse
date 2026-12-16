@@ -941,8 +941,14 @@ model Document {
   projectId String
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  /// Número do documento no sistema do cliente (NUM_DOC, ex.: "PE-ELE-001").
+  /// Código do documento na numeração da projetista (quem elabora).
+  /// Antes de 16/12/2026 era o único código; os documentos já cadastrados
+  /// guardam aqui o código da projetista.
   number String?
+  /// Código do documento na numeração do cliente (contratante). Em destaque na
+  /// tela e nas emissões; sem ele, vale o da projetista. O cadastro exige ao
+  /// menos um dos dois.
+  clientNumber String?
   name   String
   /// Tipo: "Projeto executivo", "Memorial", "ART", "Licença"...
   type String?
@@ -981,6 +987,7 @@ model Document {
   @@index([disciplineId])
   @@index([responsibleId])
   @@index([number])
+  @@index([clientNumber])
   @@index([scheduleTaskId])
 }
 

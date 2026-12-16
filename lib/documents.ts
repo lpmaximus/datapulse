@@ -562,6 +562,28 @@ export function projectPackageStatus(
  * geral, também pelo nome do projeto. Módulo puro: é só a forma do objeto,
  * sem importar Prisma.
  */
+/* --------------------------- códigos do documento -------------------------- */
+
+/**
+ * Todo documento tem dois códigos: o do cliente (`clientNumber`) e o da
+ * projetista (`number`). Em destaque vai o do cliente — é o que circula nas
+ * emissões e na LD; sem ele, o da projetista.
+ */
+export function primaryDocumentCode(d: {
+  number?: string | null;
+  clientNumber?: string | null;
+}): string | null {
+  return d.clientNumber || d.number || null;
+}
+
+/** Código secundário: o da projetista, quando o do cliente está em destaque. */
+export function secondaryDocumentCode(d: {
+  number?: string | null;
+  clientNumber?: string | null;
+}): string | null {
+  return d.clientNumber && d.number && d.number !== d.clientNumber ? d.number : null;
+}
+
 export function documentSearchFilter(q?: string, includeProject = false) {
   const term = q?.trim();
   if (!term) return {};
@@ -570,6 +592,7 @@ export function documentSearchFilter(q?: string, includeProject = false) {
 
   const OR: Record<string, unknown>[] = [
     { number: like },
+    { clientNumber: like },
     { name: like },
     { type: like },
     { discipline: { tag: like } },

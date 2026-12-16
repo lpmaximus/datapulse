@@ -42,6 +42,7 @@ import {
   formatA1,
   type AnalysisCodeLike,
   type DocumentStatus,
+  primaryDocumentCode,
 } from "@/lib/documents";
 import { formatDate } from "@/lib/format";
 import { clientReviewDue, reissueDue, rulesOf } from "@/lib/deadline-settings";
@@ -158,6 +159,7 @@ export async function DocumentDetail({
     select: {
       id: true,
       number: true,
+      clientNumber: true,
       name: true,
       type: true,
       sheetFormat: true,
@@ -507,7 +509,9 @@ export async function DocumentDetail({
 
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
           <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
-            {doc.number ? <span className="text-ink-faint">{doc.number} · </span> : null}
+            {primaryDocumentCode(doc) ? (
+              <span className="text-ink-faint">{primaryDocumentCode(doc)} · </span>
+            ) : null}
             {doc.name}
           </h1>
           {canEditData ? (
@@ -520,6 +524,13 @@ export async function DocumentDetail({
             />
           ) : null}
         </div>
+
+        {doc.clientNumber || doc.number ? (
+          <p className="mt-1 flex flex-wrap gap-x-4 text-xs text-ink-faint">
+            <span>Nº do cliente: <span className="text-ink-soft">{doc.clientNumber ?? "—"}</span></span>
+            <span>Nº da projetista: <span className="text-ink-soft">{doc.number ?? "—"}</span></span>
+          </p>
+        ) : null}
 
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
           {doc.discipline ? (
@@ -1027,9 +1038,14 @@ export async function DocumentDetail({
                   </summary>
                   <form action={updateDocumentMetadata} className="mt-3 space-y-3">
                     <input type="hidden" name="documentId" value={doc.id} />
-                    <Field label="Nº do documento">
-                      <input name="number" defaultValue={doc.number ?? ""} className={inputClass} />
-                    </Field>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Nº do cliente">
+                        <input name="clientNumber" defaultValue={doc.clientNumber ?? ""} className={inputClass} />
+                      </Field>
+                      <Field label="Nº da projetista">
+                        <input name="number" defaultValue={doc.number ?? ""} className={inputClass} />
+                      </Field>
+                    </div>
                     <Field label="Nome">
                       <input name="name" defaultValue={doc.name} required className={inputClass} />
                     </Field>

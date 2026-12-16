@@ -24,6 +24,8 @@ import {
   effectiveProgress,
   weightedProduction,
   sumA1Equivalent,
+  primaryDocumentCode,
+  secondaryDocumentCode,
 } from "@/lib/documents";
 import { formatDate } from "@/lib/format";
 import type { DocumentTableRow, RevisionRow } from "@/types/models";
@@ -477,13 +479,19 @@ function DocumentRow({
       <Td className="max-w-[320px]">
         <div className="flex items-center gap-2">
           <span className="truncate text-ink">
-            {d.number ? <span className="text-ink-faint">{d.number} · </span> : null}
+            {primaryDocumentCode(d) ? (
+              <span className="text-ink-faint">{primaryDocumentCode(d)} · </span>
+            ) : null}
             {d.name}
           </span>
           <StuckBadge days={stuck} />
         </div>
-        {d.designFirm ? (
-          <p className="truncate text-xs text-ink-faint">{d.designFirm.name}</p>
+        {secondaryDocumentCode(d) || d.designFirm ? (
+          <p className="truncate text-xs text-ink-faint">
+            {secondaryDocumentCode(d) ? <span title="Código da projetista">Proj.: {secondaryDocumentCode(d)}</span> : null}
+            {secondaryDocumentCode(d) && d.designFirm ? " · " : null}
+            {d.designFirm?.name}
+          </p>
         ) : null}
       </Td>
       {showProject ? (
