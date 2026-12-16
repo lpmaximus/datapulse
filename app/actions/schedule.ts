@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/authz";
 import { projectIsWritable, READONLY_MESSAGE } from "@/lib/server/project-guard";
+import { recalculateProjectDRI } from "@/lib/server/dri-service";
+import { isPackageType } from "@/lib/tasks";
 import {
   applySchedule,
   loadScheduleContext,
@@ -242,4 +244,78 @@ export async function linkDocumentsToActivity(input: {
   await scheduleEdit({ projectId: input.projectId, apply: true });
   revalidate(input.projectId);
   return { ok: true };
+}
+
+/** Palavra que a pessoa digita para confirmar a exclusão do cronograma inteiro. */
+export const DELETE_SCHEDULE_CONFIRM = "EXCLUIR";
+
+export interface DeleteScheduleResult {
+  ok?: boolean;
+  error?: string;
+  deleted?: number;
+  kept?: number;
+}
+
+/**
+ * Exclui o cronograma inteiro do projeto (todas as atividades, marcos e
+ * resumos), para recomeçar — por exemplo, ao revisar tudo ou trocar por um
+ * arquivo novo do Project. Só ADMIN/MANAGER (Planejamento não exclui).
+ *
+ * Como em `deleteTask`: documentos vinculados ficam sem atividade (não são
+ * apagados); impedimentos, avaliações, dependências e histórico de prazo das
+ * linhas vão junto; não dá para desfazer. Pacotes de revisão que já têm
+ * revisões de documento NÃO são excluídos (as revisões ficariam sem pacote) e
+ * o marco que os contém também fica — a resposta diz quantas linhas ficaram.
+ * Exige digitar "EXCLUIR".
+ */
+export async function deleteWholeSchedule(input: {
+  projectId: string;
+  confirm: string;
+}): Promise<DeleteScheduleResult> {
+  const me = await requireRole(["ADMIN", "MANAGER"]);
+  if (!input || typeof input !== "object") return { error: "Requisição inválida." };
+  if (!isId(input.projectId)) return { error: "Projeto não identificado." };
+  if (String(input.confirm ?? "").trim().toUpperCase() !== DELETE_SCHEDULE_CONFIRM) {
+    return { error: `Digite ${DELETE_SCHEDULE_CONFIRM} para confirmar.` };
+  }
+  if (!(await projectIsWritable(input.projectId, me.organizationId))) return { error: READONLY_MESSAGE };
+
+  const project = await prisma.project.findFirst({
+    where: { id: input.projectId, organizationId: me.organizationId },
+    select: { id: true },
+  });
+  if (!project) return { error: "Projeto não encontrado." };
+
+  const all = await prisma.milestone.findMany({
+    where: { projectId: project.id },
+    select: { id: true, parentId: true, type: true },
+  });
+  if (all.length === 0) return { ok: true, deleted: 0, kept: 0 };
+
+  // Pacotes com revisões ficam, junto com toda a cadeia de pais deles.
+  const withRevisions = new Set(
+    (
+      await prisma.documentRevision.findMany({
+        where: { milestoneId: { in: all.map((t) => t.id) } },
+        select: { milestoneId: true },
+        distinct: ["milestoneId"],
+      })
+    ).map((r) => r.milestoneId),
+  );
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const keep = new Set<string>();
+  for (const t of all) {
+    if (!isPackageType(t.type) || !withRevisions.has(t.id)) continue;
+    for (let cur: typeof t | undefined = t; cur && !keep.has(cur.id); cur = cur.parentId ? byId.get(cur.parentId) : undefined) {
+      keep.add(cur.id);
+    }
+  }
+
+  const toDelete = all.filter((t) => !keep.has(t.id)).map((t) => t.id);
+  if (toDelete.length) {
+    await prisma.milestone.deleteMany({ where: { projectId: project.id, id: { in: toDelete } } });
+  }
+  await recalculateProjectDRI(project.id);
+  revalidate(project.id);
+  return { ok: true, deleted: toDelete.length, kept: keep.size };
 }

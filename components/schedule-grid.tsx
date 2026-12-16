@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import { ChevronDown, ChevronRight, IndentDecrease, IndentIncrease, Link2, Plus, RefreshCw, Trash2, Unlink, X } from "lucide-react";
 import { deleteTask } from "@/app/actions/tasks";
+import { deleteWholeSchedule } from "@/app/actions/schedule";
 import {
   addScheduleRow,
   linkDocumentsToActivity,
@@ -108,6 +109,7 @@ export function ScheduleGrid({
   rows,
   unlinked,
   canEdit,
+  canDeleteAll = false,
   pendingChanges,
   warnings,
   projectFinish,
@@ -117,6 +119,8 @@ export function ScheduleGrid({
   rows: ScheduleGridRow[];
   unlinked: UnlinkedDoc[];
   canEdit: boolean;
+  /** ADMIN/MANAGER: mostra "Excluir cronograma inteiro". */
+  canDeleteAll?: boolean;
   pendingChanges: number;
   warnings: string[];
   projectFinish: string | null;
@@ -134,6 +138,8 @@ export function ScheduleGrid({
   const [linkFilter, setLinkFilter] = useState("");
   const [newName, setNewName] = useState("");
   const [removing, setRemoving] = useState<ScheduleGridRow | null>(null);
+  const [wiping, setWiping] = useState(false);
+  const [wipeText, setWipeText] = useState("");
 
   /** Filhas (todos os níveis abaixo) = linhas seguintes com profundidade maior. */
   function childCount(r: ScheduleGridRow): number {
@@ -152,6 +158,22 @@ export function ScheduleGrid({
       if (r.error) setError(r.error);
       setRemoving(null);
       if (selected === removing.id) setSelected(null);
+      router.refresh();
+    });
+  }
+
+  function confirmWipe() {
+    setError(null);
+    startTransition(async () => {
+      const r = await deleteWholeSchedule({ projectId, confirm: wipeText });
+      if (r.error) {
+        setError(r.error);
+        return;
+      }
+      setWiping(false);
+      setWipeText("");
+      setSelected(null);
+      if (r.kept) setError(`${r.deleted} linha(s) excluída(s). ${r.kept} ficaram: são pacotes de revisão com documentos emitidos (e os marcos que os contêm).`);
       router.refresh();
     });
   }
@@ -246,6 +268,15 @@ export function ScheduleGrid({
               <RefreshCw size={14} className={busy ? "animate-spin" : ""} />
               {pendingChanges ? `Recalcular (${pendingChanges} data(s) a atualizar)` : "Recalcular"}
             </button>
+            {canDeleteAll && rows.length > 0 ? (
+              <button
+                onClick={() => { setWipeText(""); setWiping(true); }}
+                disabled={busy}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-red-200 bg-surface px-3 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                <Trash2 size={14} /> Excluir cronograma inteiro
+              </button>
+            ) : null}
           </>
         ) : null}
         <span className="ml-auto text-sm text-ink-soft">
@@ -546,6 +577,39 @@ export function ScheduleGrid({
         sublinhado = restrição “não iniciar antes de” · duração em verde = calculada pelo HH · passe o mouse na linha para
         mudar o nível (EDT) ou excluí-la.
       </p>
+
+      {wiping ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+          <div className="w-full max-w-md rounded-xl bg-surface p-5 shadow-xl">
+            <h3 className="text-base font-semibold text-ink">Excluir o cronograma inteiro?</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-soft">
+              <li>{rows.length} linha(s) (atividades, marcos e resumos) são excluídas.</li>
+              <li>Os documentos vinculados ficam sem atividade (os documentos não são apagados).</li>
+              <li>Dependências, impedimentos, avaliações e histórico de prazo dessas linhas são apagados. Não dá para desfazer.</li>
+              <li>Pacotes de revisão que já têm documentos emitidos não são excluídos.</li>
+            </ul>
+            <label className="mt-3 block text-xs text-ink-soft">
+              Digite <strong>EXCLUIR</strong> para confirmar
+              <input
+                value={wipeText}
+                onChange={(e) => setWipeText(e.target.value)}
+                autoFocus
+                className="mt-1 h-8 w-full rounded-md border border-line bg-surface px-2 text-sm"
+              />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button onClick={() => setWiping(false)} className="rounded-md border border-line px-3 py-1.5 text-sm">Cancelar</button>
+              <button
+                onClick={confirmWipe}
+                disabled={busy || wipeText.trim().toUpperCase() !== "EXCLUIR"}
+                className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {busy ? "Excluindo…" : "Excluir tudo"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {removing ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
