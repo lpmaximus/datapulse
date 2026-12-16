@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireUser, canManageSchedule } from "@/lib/authz";
+import { requireUser, canManageSchedule, canManageProjects } from "@/lib/authz";
 import { isProjectWritable } from "@/lib/tasks";
 import { projectVisibility } from "@/lib/visibility";
 import { ReadOnlyBanner } from "@/components/task-ui";
 import { GanttChart } from "@/components/gantt";
+import { GanttDateNav } from "@/components/gantt-date-nav";
 import { ScheduleGrid, type ScheduleGridRow, type UnlinkedDoc } from "@/components/schedule-grid";
 import {
   activityCrew,
@@ -21,8 +22,19 @@ export const dynamic = "force-dynamic";
 
 const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 
-export default async function SchedulePage({ params }: { params: Promise<{ id: string }> }) {
+const GANTT_WEEKS = 20;
+
+export default async function SchedulePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ ganttFrom?: string }>;
+}) {
   const { id } = await params;
+  const { ganttFrom } = await searchParams;
+  const parsedAnchor = ganttFrom ? new Date(`${ganttFrom}T00:00:00.000Z`) : null;
+  const ganttAnchor = parsedAnchor && !Number.isNaN(parsedAnchor.getTime()) ? parsedAnchor : undefined;
   const user = await requireUser(`/projects/${id}/cronograma`);
   const project = await prisma.project.findFirst({
     where: { id, ...projectVisibility(user) },
@@ -129,17 +141,22 @@ export default async function SchedulePage({ params }: { params: Promise<{ id: s
         rows={rows}
         unlinked={unlinked}
         canEdit={canEdit}
+        canDeleteAll={canEdit && canManageProjects(user)}
         pendingChanges={pending}
         warnings={preview.warnings}
         projectFinish={day(preview.result.projectFinish)}
         hhPerA1={ctx.settings.hhPerA1}
       />
       <section>
-        <h2 className="mb-2 text-sm font-semibold text-ink">Gantt</h2>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-ink">Gantt</h2>
+          <GanttDateNav weeks={GANTT_WEEKS} />
+        </div>
         <GanttChart
           id="gantt-cronograma"
           now={now}
-          weeks={20}
+          anchor={ganttAnchor}
+          weeks={GANTT_WEEKS}
           rows={rows.map((r) => ({
             id: r.id,
             label: `${r.wbs} ${r.name}`,
