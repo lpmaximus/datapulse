@@ -39,6 +39,11 @@ export interface MsTask {
   baselineFinish: string | null;
   baselineWorkHours: number | null;
   predecessors: MsPredecessor[];
+  /** % concluído do Project (0–100). */
+  percent: number;
+  /** Início/término reais (o que já aconteceu). */
+  actualStart: string | null;
+  actualFinish: string | null;
 }
 
 export interface MsProject {
@@ -146,6 +151,9 @@ export function parseMspdi(xml: string): MsProject {
       baselineFinish,
       baselineWorkHours,
       predecessors,
+      percent: Math.max(0, Math.min(100, Number(tag(flat, "PercentComplete") ?? 0) || 0)),
+      actualStart: day(tag(flat, "ActualStart")),
+      actualFinish: day(tag(flat, "ActualFinish")),
     });
   }
 
@@ -193,6 +201,10 @@ export interface ImportItem {
   workHours: number | null;
   baseline: { start: Date; finish: Date; workHours: number | null } | null;
   predecessors: MsPredecessor[];
+  /** Realizado no Project: % concluído e datas reais. */
+  percent: number;
+  actualStart: Date | null;
+  actualFinish: Date | null;
   /** Mudança de término em relação ao que existe (para a prévia). */
   fromFinish: Date | null;
   finishChanged: boolean;
@@ -274,6 +286,10 @@ export function buildImportPlan(ms: MsProject, existing: ExistingRow[]): ImportP
         ? { start: utc(t.baselineStart)!, finish: utc(t.baselineFinish)!, workHours: t.baselineWorkHours }
         : null,
       predecessors: t.predecessors,
+      percent: t.percent,
+      actualStart: utc(t.actualStart),
+      // Concluída sem término real gravado: vale o término do arquivo.
+      actualFinish: utc(t.actualFinish) ?? (t.percent >= 100 ? finish : null),
       fromFinish,
       finishChanged: !!match && !!finish && (!fromFinish || fromFinish.getTime() !== finish.getTime()),
     });
@@ -285,6 +301,7 @@ export function buildImportPlan(ms: MsProject, existing: ExistingRow[]): ImportP
     if (lost.length) warnings.push(`"${i.name}": ${lost.length} predecessora(s) fora do arquivo ignorada(s).`);
     i.predecessors = i.predecessors.filter((p) => uids.has(p.uid));
   }
+  expandSummaryLinks(items);
   const fileUids = new Set(items.map((i) => String(i.uid)));
   const missing = existing.filter((e) => e.externalId && !fileUids.has(e.externalId)).map((e) => ({ id: e.id, name: e.name }));
 
@@ -390,4 +407,38 @@ export function exportMspdi(input: ExportInput): string {
     `</Tasks>`,
     `</Project>`,
   ].join("\n");
+}
+
+/**
+ * No Project dá para ligar resumos; aqui só atividades se ligam. Para manter a
+ * mesma lógica: predecessora que é resumo vira ligação com cada atividade
+ * dentro dele (a sucessora espera a última terminar), e um resumo com
+ * predecessoras passa essas ligações para cada atividade dentro dele.
+ */
+export function expandSummaryLinks(items: ImportItem[]): void {
+  const kids = new Map<number, number[]>();
+  for (const i of items) if (i.parentUid != null) (kids.get(i.parentUid) ?? kids.set(i.parentUid, []).get(i.parentUid)!).push(i.uid);
+  const isSummary = (uid: number) => (kids.get(uid)?.length ?? 0) > 0;
+  const leaves = (uid: number): number[] => (isSummary(uid) ? kids.get(uid)!.flatMap(leaves) : [uid]);
+  const byUid = new Map(items.map((i) => [i.uid, i]));
+  const key = (p: MsPredecessor) => `${p.uid}|${p.type}|${p.lagDays}`;
+
+  // 1) Predecessoras que são resumo → as atividades dentro dele.
+  for (const i of items) {
+    i.predecessors = i.predecessors.flatMap((p) => (isSummary(p.uid) ? leaves(p.uid).map((uid) => ({ ...p, uid })) : [p]));
+  }
+  // 2) Resumo com predecessoras → passa para as atividades dentro dele.
+  for (const i of items) {
+    if (!isSummary(i.uid) || !i.predecessors.length) continue;
+    for (const leaf of leaves(i.uid)) {
+      const t = byUid.get(leaf)!;
+      t.predecessors.push(...i.predecessors.filter((p) => p.uid !== leaf));
+    }
+    i.predecessors = [];
+  }
+  // Sem duplicadas e sem ligação de uma atividade com ela mesma.
+  for (const i of items) {
+    const seen = new Set<string>();
+    i.predecessors = i.predecessors.filter((p) => p.uid !== i.uid && !seen.has(key(p)) && !!seen.add(key(p)));
+  }
 }

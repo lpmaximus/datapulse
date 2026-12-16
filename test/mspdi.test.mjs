@@ -85,3 +85,37 @@ test("exporta e relê o mesmo cronograma", () => {
   assert.equal(a.baselineFinish, "2026-01-08");
   assert.equal(a.constraint, "SNET");
 });
+
+test("lê o realizado do Project: % concluído e datas reais", () => {
+  const x = xml.replace(
+    "<ConstraintType>0</ConstraintType>",
+    "<ConstraintType>0</ConstraintType><PercentComplete>100</PercentComplete><ActualStart>2026-01-05T08:00:00</ActualStart><ActualFinish>2026-01-09T17:00:00</ActualFinish>",
+  );
+  const p = parseMspdi(x);
+  const t2 = p.tasks.find((t) => t.uid === 2);
+  assert.equal(t2.percent, 100);
+  assert.equal(t2.actualStart, "2026-01-05");
+  assert.equal(t2.actualFinish, "2026-01-09");
+  const t3 = p.tasks.find((t) => t.uid === 3);
+  assert.equal(t3.percent, 0);
+  assert.equal(t3.actualStart, null);
+  const plan = buildImportPlan(p, []);
+  const i2 = plan.items.find((i) => i.uid === 2);
+  assert.equal(i2.actualFinish.toISOString().slice(0, 10), "2026-01-09");
+  assert.equal(plan.items.find((i) => i.uid === 3).actualFinish, null);
+});
+
+test("ligação com resumo vira ligação com as atividades dentro dele", () => {
+  const x = `<?xml version="1.0"?><Project><Tasks>
+<Task><UID>0</UID><Name>P</Name><OutlineLevel>0</OutlineLevel><Summary>1</Summary></Task>
+<Task><UID>10</UID><Name>Dados</Name><OutlineLevel>1</OutlineLevel><Summary>1</Summary></Task>
+<Task><UID>11</UID><Name>Receber</Name><OutlineLevel>2</OutlineLevel><Duration>PT8H0M0S</Duration></Task>
+<Task><UID>12</UID><Name>Analisar</Name><OutlineLevel>2</OutlineLevel><Duration>PT8H0M0S</Duration></Task>
+<Task><UID>20</UID><Name>Projeto</Name><OutlineLevel>1</OutlineLevel><Summary>1</Summary><PredecessorLink><PredecessorUID>10</PredecessorUID><Type>1</Type></PredecessorLink></Task>
+<Task><UID>21</UID><Name>Desenvolver</Name><OutlineLevel>2</OutlineLevel><Duration>PT8H0M0S</Duration><PredecessorLink><PredecessorUID>10</PredecessorUID><Type>1</Type></PredecessorLink></Task>
+</Tasks></Project>`;
+  const plan = buildImportPlan(parseMspdi(x), []);
+  const by = (uid) => plan.items.find((i) => i.uid === uid);
+  assert.deepEqual(by(21).predecessors.map((p) => p.uid).sort(), [11, 12]);
+  assert.deepEqual(by(20).predecessors, []);
+});

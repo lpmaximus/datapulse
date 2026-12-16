@@ -45,7 +45,7 @@ export async function planImport(projectId: string, organizationId: string, xml:
   };
 }
 
-/** Grava a importação. Nada é apagado; o avanço do Project é ignorado. */
+/** Grava a importação. Nada é apagado; o realizado do Project (% e datas reais) vale para atividades sem documentos. */
 export async function applyImport(
   projectId: string,
   organizationId: string,
@@ -60,6 +60,28 @@ export async function applyImport(
   const rowById = new Map(rows.map((r) => [r.id, r]));
   const idByUid = new Map<number, string>();
   for (const i of plan.items) idByUid.set(i.uid, i.matchId ?? `ms${randomUUID().replace(/-/g, "").slice(0, 23)}`);
+
+  // Realizado do Project (% e datas reais) só entra em atividade sem
+  // documentos: onde há documento, o avanço continua vindo deles.
+  const withDocs = new Set(
+    (
+      await prisma.document.findMany({
+        where: { projectId, scheduleTaskId: { not: null } },
+        select: { scheduleTaskId: true },
+        distinct: ["scheduleTaskId"],
+      })
+    ).map((d) => d.scheduleTaskId as string),
+  );
+  const realized = (i: (typeof plan.items)[number], id: string) => {
+    if (i.summary || withDocs.has(id) || (i.percent <= 0 && !i.actualStart)) return {};
+    const done = i.percent >= 100;
+    return {
+      actualStart: i.actualStart ?? i.start,
+      ...(done
+        ? { status: "DONE" as const, progress: 100, actualDate: i.actualFinish ?? i.finish }
+        : { status: "IN_PROGRESS" as const, progress: Math.round(i.percent) }),
+    };
+  };
 
   const ops = [];
   for (const i of plan.items) {
@@ -78,6 +100,7 @@ export async function applyImport(
       constraintDate: i.constraintDate,
       hh: i.workHours,
       externalId: String(i.uid),
+      ...realized(i, id),
     };
     if (i.matchId) {
       const cur = rowById.get(i.matchId)!;

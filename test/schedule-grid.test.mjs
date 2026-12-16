@@ -31,6 +31,20 @@ test("predecessoras: texto ↔ ligações; manual vira automática", () => {
   assert.ok(applyGridEdit(st, "B", { field: "predecessors", value: "9" }).error);
 });
 
+test("predecessoras pelo código EDT, não pelo Id", () => {
+  // Id 5 é a linha 1.1 (filha de 1); Id 9 é a 2.
+  const st = {
+    rows: [R("P", 1), R("A", 5, { parentId: "P" }), R("B", 9)],
+    deps: [],
+  };
+  const o = applyGridEdit(st, "B", { field: "predecessors", value: "1.1" });
+  assert.equal(o.error, null);
+  assert.equal(o.state.deps[0].predecessorId, "A");
+  assert.equal(predecessorText("B", o.state), "1.1");
+  assert.ok(applyGridEdit(st, "B", { field: "predecessors", value: "5" }).error); // Id não vale
+  assert.ok(applyGridEdit(st, "B", { field: "predecessors", value: "1" }).error); // resumo
+});
+
 test("início em automática vira restrição; término muda a duração; duração desliga HH", () => {
   const st = { rows: [R("A", 1, { durationFromHH: true })], deps: [] };
   const a = applyGridEdit(st, "A", { field: "start", value: D("2026-02-02") }).state.rows[0];

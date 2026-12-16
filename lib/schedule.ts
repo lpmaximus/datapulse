@@ -411,21 +411,22 @@ const TYPE_FROM_LABEL: Record<string, DependencyType> = {
 };
 
 export interface ParsedPredecessor {
-  ref: number;
+  /** Código EDT da linha predecessora (ex.: "3", "1.5.1.1"). */
+  ref: string;
   type: DependencyType;
   lagDays: number;
 }
 
 /**
  * Lê "3", "3TI", "3TI+2", "5II-1", "7TT+3d" (separados por ; ou ,).
- * `ref` é o número da linha (Id) no cronograma.
+ * `ref` é o código EDT da linha (ex.: 1.5.1.1TI+2), como na coluna EDT.
  */
 export function parsePredecessors(text: string): { items: ParsedPredecessor[]; error: string | null } {
   const items: ParsedPredecessor[] = [];
   for (const raw of text.split(/[;,]/).map((s) => s.trim()).filter(Boolean)) {
-    const m = raw.toUpperCase().replace(/\s+/g, "").match(/^(\d+)(TI|II|TT|IT|FS|SS|FF|SF)?([+-]\d+)?D?$/);
-    if (!m) return { items: [], error: `Predecessora "${raw}" inválida. Use, por exemplo, 3 ou 3TI+2.` };
-    items.push({ ref: Number(m[1]), type: TYPE_FROM_LABEL[m[2] ?? "TI"], lagDays: m[3] ? Number(m[3]) : 0 });
+    const m = raw.toUpperCase().replace(/\s+/g, "").match(/^(\d+(?:\.\d+)*)(TI|II|TT|IT|FS|SS|FF|SF)?([+-]\d+)?D?$/);
+    if (!m) return { items: [], error: `Predecessora "${raw}" inválida. Use o código EDT, por exemplo 1.5.1.1 ou 1.5.1.1TI+2.` };
+    items.push({ ref: m[1], type: TYPE_FROM_LABEL[m[2] ?? "TI"], lagDays: m[3] ? Number(m[3]) : 0 });
   }
   return { items, error: null };
 }

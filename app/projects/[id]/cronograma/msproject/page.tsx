@@ -34,7 +34,7 @@ export default async function MsProjectPage({ params }: { params: Promise<{ id: 
         <p className="mt-1 max-w-3xl text-sm text-ink-soft">
           O DataPulse é o cronograma; o Project é opcional. Exporte para abrir no Project (com o avanço físico calculado pelos
           documentos) e importe de volta o arquivo salvo como XML. Cada tarefa é casada pelo UID do Project — nada é apagado, e
-          o % concluído do Project é ignorado (o avanço vem dos documentos). Datas alteradas entram no histórico de prazo com
+          o realizado do Project (% concluído, início e término reais) entra nas atividades sem documentos — onde há documento, o avanço vem dele. Atividade concluída fica nas datas reais; o que não começou é reprogramado a partir de hoje. Datas alteradas entram no histórico de prazo com
           origem “MS Project”.
         </p>
       </section>

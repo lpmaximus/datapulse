@@ -104,12 +104,14 @@ export function wbsCodes(rows: GridRow[]): Map<string, string> {
   return codes;
 }
 
+/** Predecessoras em texto, pelo código EDT (ex.: "1.5.1.1; 1.5.2.1TI+2"). */
 export function predecessorText(rowId: string, state: GridState): string {
-  const refOf = new Map(state.rows.map((r) => [r.id, r.ref]));
+  const refOf = wbsCodes(state.rows);
+  const order = new Map(wbsOrder(state.rows).map((r, i) => [r.id, i]));
   const labels: Record<DependencyType, string> = { FS: "TI", SS: "II", FF: "TT", SF: "IT" };
   return state.deps
     .filter((d) => d.successorId === rowId && refOf.has(d.predecessorId))
-    .sort((a, b) => refOf.get(a.predecessorId)! - refOf.get(b.predecessorId)!)
+    .sort((a, b) => (order.get(a.predecessorId) ?? 0) - (order.get(b.predecessorId) ?? 0))
     .map((d) => {
       const t = d.type === "FS" && d.lagDays === 0 ? "" : labels[d.type];
       const lag = d.lagDays ? (d.lagDays > 0 ? `+${d.lagDays}` : `${d.lagDays}`) : "";
@@ -221,13 +223,14 @@ export function applyGridEdit(
       if (isSummary) return fail("Ligue atividades, não resumos.");
       const parsed = parsePredecessors(edit.value);
       if (parsed.error) return fail(parsed.error);
-      const byRef = new Map(rows.map((r) => [r.ref, r]));
+      const codes = wbsCodes(rows);
+      const byRef = new Map(rows.map((r) => [codes.get(r.id)!, r]));
       const next: ScheduleDependency[] = [];
       for (const p of parsed.items) {
         const pred = byRef.get(p.ref);
-        if (!pred) return fail(`Não existe a linha ${p.ref}.`);
+        if (!pred) return fail(`Não existe a linha de EDT ${p.ref}.`);
         if (pred.id === rowId) return fail("Uma atividade não pode ser predecessora dela mesma.");
-        if (rows.some((r) => r.parentId === pred.id)) return fail(`A linha ${p.ref} é um resumo: ligue uma atividade.`);
+        if (rows.some((r) => r.parentId === pred.id)) return fail(`A linha ${p.ref} é um resumo: ligue uma atividade (EDT mais detalhado).`);
         next.push({ predecessorId: pred.id, successorId: rowId, type: p.type, lagDays: p.lagDays });
       }
       deps = [...deps.filter((d) => d.successorId !== rowId), ...next];
