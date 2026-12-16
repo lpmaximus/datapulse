@@ -247,7 +247,7 @@ export async function linkDocumentsToActivity(input: {
 }
 
 /** Palavra que a pessoa digita para confirmar a exclusão do cronograma inteiro. */
-export const DELETE_SCHEDULE_CONFIRM = "EXCLUIR";
+const DELETE_SCHEDULE_CONFIRM = "EXCLUIR";
 
 export interface DeleteScheduleResult {
   ok?: boolean;
