@@ -49,7 +49,9 @@ export default async function ProjectDocumentsPage({
 
   const documents: DocumentTableRow[] = await prisma.document.findMany({
     where: { projectId: id, ...documentSearchFilter(q) },
-    orderBy: { createdAt: "desc" },
+    // O id desempata: a carga da LD cria todos os documentos no mesmo
+    // instante, e sem critério estável a linha editada pulava de lugar.
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     select: DOCUMENT_SELECT,
   });
 
