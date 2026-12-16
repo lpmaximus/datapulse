@@ -17,6 +17,7 @@ import {
   StuckBadge,
 } from "@/components/document-status";
 import {
+  SHEET_FORMATS,
   SHEET_FORMAT_A1,
   a1Equivalent,
   daysBetween,
@@ -30,7 +31,8 @@ import {
   type AnalysisCodeLike,
 } from "@/lib/documents";
 import { formatDate } from "@/lib/format";
-import type { DocumentTableRow, RevisionRow } from "@/types/models";
+import { CellNumber, CellSelect, CellText } from "@/components/document-cell";
+import type { DocumentFieldOptions, DocumentTableRow, RevisionRow } from "@/types/models";
 
 /** Revisão vigente = a de maior sequência (mesma regra de document-table.tsx). */
 function currentRevision(doc: DocumentTableRow): RevisionRow | null {
@@ -63,12 +65,16 @@ export function DocumentBoard({
   showProject = false,
   quickAdd,
   canDelete = false,
+  edit,
   analysisCodes,
 }: {
   documents: DocumentTableRow[];
   showProject?: boolean;
   /** Mostra o botão de excluir em cada linha e a exclusão em lote. */
   canDelete?: boolean;
+  /** Presente: tipo, disciplina, formato, empresa e responsável viram campos
+   * editáveis na própria linha, com estas listas nos que são seleção. */
+  edit?: DocumentFieldOptions;
   /** Códigos de parecer: presentes, a seleção permite parecer em lote. */
   analysisCodes?: AnalysisCodeLike[];
   /** Linha de cadastro direto, exibida ao final do grupo "Em andamento". */
@@ -144,6 +150,7 @@ export function DocumentBoard({
               showProject={showProject}
               quickAdd={g.key === "open" ? quickAdd : undefined}
               canDelete={canDelete}
+              edit={edit}
               selected={selected}
               onToggleOne={toggleOne}
               onToggleMany={toggleMany}
@@ -186,6 +193,7 @@ function BoardGroup({
   showProject,
   quickAdd,
   canDelete,
+  edit,
   selected,
   onToggleOne,
   onToggleMany,
@@ -194,6 +202,7 @@ function BoardGroup({
   showProject: boolean;
   quickAdd?: DocumentQuickAddConfig;
   canDelete: boolean;
+  edit?: DocumentFieldOptions;
   selected: Set<string>;
   onToggleOne: (id: string, checked: boolean) => void;
   onToggleMany: (ids: string[], checked: boolean) => void;
@@ -230,8 +239,8 @@ function BoardGroup({
     })),
   );
 
-  // Colunas antes de "Formato": seleção, documento, [projeto], disciplina.
-  const colsBeforeFormat = showProject ? 4 : 3;
+  // Colunas antes de "Formato": seleção, documento, [projeto], tipo, disciplina.
+  const colsBeforeFormat = showProject ? 5 : 4;
 
   // "Selecionar todos" marca/desmarca as linhas desta tabela (este grupo —
   // Em andamento ou Concluídos tem cada um a sua), não o quadro inteiro.
@@ -279,11 +288,13 @@ function BoardGroup({
                 </Th>
                 <Th className="min-w-[260px]">Documento</Th>
                 {showProject ? <Th className="min-w-[160px]">Projeto</Th> : null}
+                <Th className="min-w-[130px]">Tipo</Th>
                 <Th>Disciplina</Th>
                 <Th className="min-w-[220px]">Formato</Th>
                 <Th>Rev.</Th>
                 <Th className="w-[140px]">Status</Th>
                 <Th>Parecer</Th>
+                <Th className="min-w-[150px]">Empresa</Th>
                 <Th className="min-w-[150px]">Responsável</Th>
                 <Th align="right">Revisões</Th>
                 <Th className="w-[140px]">Prazo</Th>
@@ -333,6 +344,7 @@ function BoardGroup({
                                 showProject={showProject}
                                 now={now}
                                 canDelete={canDelete}
+                                edit={edit}
                                 checked={selected.has(d.id)}
                                 onToggle={onToggleOne}
                               />
@@ -347,6 +359,7 @@ function BoardGroup({
                       showProject={showProject}
                       now={now}
                       canDelete={canDelete}
+                      edit={edit}
                       checked={selected.has(d.id)}
                       onToggle={onToggleOne}
                     />
@@ -394,7 +407,8 @@ function BoardGroup({
                     statuses={revisions.map((r) => (isInProduction(r) ? "PRODUCTION" : r.status))}
                   />
                 </td>
-                <td colSpan={3} />
+                {/* Parecer, Empresa, Responsável e Revisões não somam. */}
+                <td colSpan={4} />
                 <td className="px-2 py-2 text-center">
                   {dueDates.length > 0 ? (
                     <span className="inline-flex rounded-full bg-ink px-2.5 py-1 text-xs font-medium text-white tabular-nums">
@@ -424,6 +438,7 @@ function DocumentRow({
   showProject,
   now,
   canDelete,
+  edit,
   checked,
   onToggle,
 }: {
@@ -431,6 +446,7 @@ function DocumentRow({
   showProject: boolean;
   now: Date;
   canDelete: boolean;
+  edit?: DocumentFieldOptions;
   checked: boolean;
   onToggle: (id: string, checked: boolean) => void;
 }) {
@@ -446,6 +462,9 @@ function DocumentRow({
   const withIssuer = !rev || rev.status === "DRAFT" || rev.status === "COMMENTED" || rev.status === "REJECTED";
   const owner = withIssuer ? d.responsible : rev?.specialist ?? d.responsible;
   const ownerRole = withIssuer || !rev?.specialist ? "projetista" : "analista";
+  // Editando, a coluna mostra o responsável do documento (o projetista) — o
+  // analista que está com a bola vai na linha de baixo, só para informar.
+  const analyst = !withIssuer ? rev?.specialist ?? null : null;
 
   return (
     <tr
@@ -475,11 +494,9 @@ function DocumentRow({
           </span>
           <StuckBadge days={stuck} />
         </div>
-        {secondaryDocumentCode(d) || d.designFirm ? (
-          <p className="truncate text-xs text-ink-faint">
-            {secondaryDocumentCode(d) ? <span title="Código da projetista">Proj.: {secondaryDocumentCode(d)}</span> : null}
-            {secondaryDocumentCode(d) && d.designFirm ? " · " : null}
-            {d.designFirm?.name}
+        {secondaryDocumentCode(d) ? (
+          <p className="truncate text-xs text-ink-faint" title="Código da projetista">
+            Proj.: {secondaryDocumentCode(d)}
           </p>
         ) : null}
       </Td>
@@ -493,26 +510,77 @@ function DocumentRow({
           </Link>
         </Td>
       ) : null}
-      <Td className="text-center text-ink-soft">{d.discipline?.tag ?? "—"}</Td>
-      <Td className="text-center">
-        {d.sheetFormat ? (
-          <span
-            title={`${d.sheetCount} folha(s) ${d.sheetFormat} × ${formatA1(SHEET_FORMAT_A1[d.sheetFormat])} = ${formatA1(a1Equivalent(d.sheetFormat, d.sheetCount) ?? 0)} A1 equivalente`}
-            className="whitespace-nowrap text-xs text-ink-soft"
-          >
-            <span className="font-mono">
-              {d.sheetFormat}
-              {d.sheetCount > 1 ? ` ×${d.sheetCount}` : ""}
+      {edit ? (
+        <FieldTd>
+          <CellText documentId={d.id} field="type" value={d.type} label="Tipo do documento" />
+        </FieldTd>
+      ) : (
+        <Td className="text-ink-soft">
+          <span className="block truncate">{d.type ?? "—"}</span>
+        </Td>
+      )}
+      {edit ? (
+        <FieldTd>
+          <CellSelect
+            documentId={d.id}
+            field="disciplineId"
+            value={d.discipline?.id ?? null}
+            label="Disciplina"
+            options={edit.disciplines.map((x) => ({ value: x.id, label: x.tag }))}
+          />
+        </FieldTd>
+      ) : (
+        <Td className="text-center text-ink-soft">{d.discipline?.tag ?? "—"}</Td>
+      )}
+      {edit ? (
+        <FieldTd>
+          <div className="flex items-center gap-0.5">
+            <CellSelect
+              documentId={d.id}
+              field="sheetFormat"
+              value={d.sheetFormat}
+              label="Formato da folha"
+              options={SHEET_FORMATS.map((f) => ({ value: f, label: f }))}
+              className="flex-1 font-mono text-xs"
+            />
+            <span className="shrink-0 text-xs text-ink-faint" aria-hidden>
+              ×
             </span>
-            <span className="text-ink-faint">
-              {" "}
-              · {formatA1(a1Equivalent(d.sheetFormat, d.sheetCount) ?? 0)} A1
+            <CellNumber
+              documentId={d.id}
+              field="sheetCount"
+              value={d.sheetCount}
+              label="Quantidade de folhas"
+              className="w-14! shrink-0 text-xs"
+            />
+            <span className="shrink-0 whitespace-nowrap pl-1 text-[11px] text-ink-faint">
+              {d.sheetFormat
+                ? `${formatA1(a1Equivalent(d.sheetFormat, d.sheetCount) ?? 0)} A1`
+                : ""}
             </span>
-          </span>
-        ) : (
-          <span className="text-ink-faint">—</span>
-        )}
-      </Td>
+          </div>
+        </FieldTd>
+      ) : (
+        <Td className="text-center">
+          {d.sheetFormat ? (
+            <span
+              title={`${d.sheetCount} folha(s) ${d.sheetFormat} × ${formatA1(SHEET_FORMAT_A1[d.sheetFormat])} = ${formatA1(a1Equivalent(d.sheetFormat, d.sheetCount) ?? 0)} A1 equivalente`}
+              className="whitespace-nowrap text-xs text-ink-soft"
+            >
+              <span className="font-mono">
+                {d.sheetFormat}
+                {d.sheetCount > 1 ? ` ×${d.sheetCount}` : ""}
+              </span>
+              <span className="text-ink-faint">
+                {" "}
+                · {formatA1(a1Equivalent(d.sheetFormat, d.sheetCount) ?? 0)} A1
+              </span>
+            </span>
+          ) : (
+            <span className="text-ink-faint">—</span>
+          )}
+        </Td>
+      )}
       <Td className="text-center font-mono text-xs">{rev?.name ?? "—"}</Td>
       <td className="h-px p-0">
         {rev ? (
@@ -538,18 +606,54 @@ function DocumentRow({
           <span className="text-ink-faint">—</span>
         )}
       </Td>
-      <Td className="text-center text-ink-soft">
-        {owner ? (
-          <span className="inline-flex items-center gap-2" title={`${owner.name} — ${ownerRole}`}>
-            <Avatar name={owner.name} />
-            <span className="max-w-[110px] truncate">{owner.name}</span>
-          </span>
-        ) : (
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-line-strong text-ink-faint">
-            ?
-          </span>
-        )}
-      </Td>
+      {edit ? (
+        <FieldTd>
+          <CellSelect
+            documentId={d.id}
+            field="designFirmId"
+            value={d.designFirm?.id ?? null}
+            label="Empresa (projetista)"
+            options={edit.designFirms.map((x) => ({ value: x.id, label: x.name }))}
+          />
+        </FieldTd>
+      ) : (
+        <Td className="text-ink-soft">
+          <span className="block truncate">{d.designFirm?.name ?? "—"}</span>
+        </Td>
+      )}
+      {edit ? (
+        <FieldTd>
+          <CellSelect
+            documentId={d.id}
+            field="responsibleId"
+            value={d.responsible?.id ?? null}
+            label="Responsável pelo documento"
+            empty="?"
+            options={edit.people.map((x) => ({ value: x.id, label: x.name }))}
+          />
+          {analyst ? (
+            <span
+              className="block truncate px-1.5 text-[11px] text-ink-faint"
+              title={`Em análise com ${analyst.name}`}
+            >
+              análise: {analyst.name}
+            </span>
+          ) : null}
+        </FieldTd>
+      ) : (
+        <Td className="text-center text-ink-soft">
+          {owner ? (
+            <span className="inline-flex items-center gap-2" title={`${owner.name} — ${ownerRole}`}>
+              <Avatar name={owner.name} />
+              <span className="max-w-[110px] truncate">{owner.name}</span>
+            </span>
+          ) : (
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-line-strong text-ink-faint">
+              ?
+            </span>
+          )}
+        </Td>
+      )}
       <Td align="right">{d.revisions.length}</Td>
       <Td className="text-center">
         <span className="inline-flex items-center gap-1.5">
@@ -581,6 +685,11 @@ function DocumentRow({
       </Td>
     </tr>
   );
+}
+
+/** Célula de campo editável: sem o espaçamento do Td, que o campo já traz. */
+function FieldTd({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <td className={clsx("px-1 py-1 align-top", className)}>{children}</td>;
 }
 
 function Avatar({ name }: { name: string }) {

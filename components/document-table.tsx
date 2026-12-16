@@ -2,7 +2,7 @@ import { DocumentBoard } from "@/components/document-board";
 import { prisma } from "@/lib/prisma";
 import type { SessionUser } from "@/lib/session";
 import type { DocumentQuickAddConfig } from "@/components/document-quick-add";
-import type { DocumentTableRow, RevisionRow } from "@/types/models";
+import type { DocumentFieldOptions, DocumentTableRow, RevisionRow } from "@/types/models";
 import type { AnalysisCodeLike } from "@/lib/documents";
 
 /** Revisão vigente = a de maior sequência. */
@@ -20,12 +20,15 @@ export function DocumentTable({
   showProject = false,
   quickAdd,
   canDelete = false,
+  edit,
   analysisCodes,
 }: {
   documents: DocumentTableRow[];
   showProject?: boolean;
   quickAdd?: DocumentQuickAddConfig;
   canDelete?: boolean;
+  /** Presente: os campos do cadastro viram editáveis na própria linha. */
+  edit?: DocumentFieldOptions;
   analysisCodes?: AnalysisCodeLike[];
 }) {
   return (
@@ -34,6 +37,7 @@ export function DocumentTable({
       showProject={showProject}
       quickAdd={quickAdd}
       canDelete={canDelete}
+      edit={edit}
       analysisCodes={analysisCodes}
     />
   );

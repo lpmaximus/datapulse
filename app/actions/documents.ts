@@ -1113,6 +1113,126 @@ export async function updateDocumentMetadata(formData: FormData): Promise<void> 
   revalidatePath(`/projects/${doc.projectId}/documents`);
 }
 
+/**
+ * Campos do cadastro que dá para editar direto na lista de documentos. Cada
+ * célula grava só o seu campo — diferente de `updateDocumentMetadata`, que
+ * grava o formulário inteiro e apagaria o que não veio junto.
+ */
+const DOCUMENT_CELL_FIELDS = [
+  "name",
+  "clientNumber",
+  "number",
+  "type",
+  "disciplineId",
+  "designFirmId",
+  "responsibleId",
+  "sheetFormat",
+  "sheetCount",
+] as const;
+
+export type DocumentCellField = (typeof DOCUMENT_CELL_FIELDS)[number];
+
+export interface DocumentCellState {
+  error?: string;
+  /** Gravou: a célula sai do estado "salvando" e mostra o valor novo. */
+  at?: number;
+}
+
+/** O vínculo escolhido existe e é da mesma organização? */
+async function cellLinkExists(
+  field: "disciplineId" | "designFirmId" | "responsibleId",
+  id: string,
+  organizationId: string,
+): Promise<boolean> {
+  const where = { id, organizationId };
+  const select = { id: true };
+  if (field === "disciplineId") return !!(await prisma.discipline.findFirst({ where, select }));
+  if (field === "designFirmId") return !!(await prisma.empresa.findFirst({ where, select }));
+  return !!(await prisma.user.findFirst({ where, select }));
+}
+
+/** Grava um campo do documento, editado na própria linha da lista. */
+export async function updateDocumentCell(formData: FormData): Promise<DocumentCellState> {
+  const user = await requireRole(["ADMIN", "MANAGER"]);
+
+  const documentId = str(formData, "documentId");
+  const field = str(formData, "field") as DocumentCellField;
+  const value = str(formData, "value");
+  if (!documentId) return { error: "Documento não identificado." };
+  if (!DOCUMENT_CELL_FIELDS.includes(field)) return { error: "Este campo não é editável na lista." };
+
+  // Documento não tem organizationId próprio — herda via projeto.
+  const doc = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: {
+      number: true,
+      clientNumber: true,
+      projectId: true,
+      project: { select: { status: true, organizationId: true } },
+    },
+  });
+  if (!doc || doc.project.organizationId !== user.organizationId) {
+    return { error: "Documento não encontrado." };
+  }
+  if (!isProjectWritable(doc.project.status)) return { error: READONLY_MESSAGE };
+
+  const data: {
+    name?: string;
+    number?: string | null;
+    clientNumber?: string | null;
+    type?: string | null;
+    disciplineId?: string | null;
+    designFirmId?: string | null;
+    responsibleId?: string | null;
+    sheetFormat?: ReturnType<typeof parseSheetFormat>;
+    sheetCount?: number;
+  } = {};
+
+  switch (field) {
+    case "name": {
+      if (!value) return { error: "O nome não pode ficar vazio." };
+      data.name = value;
+      break;
+    }
+    case "number":
+    case "clientNumber": {
+      // Ao menos um código identifica o documento: apagar o último é recusado.
+      const other = field === "number" ? doc.clientNumber : doc.number;
+      if (!value && !other) return { error: "Mantenha ao menos um dos dois códigos." };
+      if (field === "number") data.number = value || null;
+      else data.clientNumber = value || null;
+      break;
+    }
+    case "type":
+      data.type = value || null;
+      break;
+    case "disciplineId":
+    case "designFirmId":
+    case "responsibleId": {
+      if (value && !(await cellLinkExists(field, value, user.organizationId))) {
+        return { error: "Registro inválido." };
+      }
+      if (field === "disciplineId") data.disciplineId = value || null;
+      else if (field === "designFirmId") data.designFirmId = value || null;
+      else data.responsibleId = value || null;
+      break;
+    }
+    case "sheetFormat":
+      data.sheetFormat = parseSheetFormat(value);
+      break;
+    case "sheetCount":
+      data.sheetCount = parseSheetCount(value);
+      break;
+  }
+
+  await prisma.document.update({ where: { id: documentId }, data });
+
+  revalidatePath("/documents");
+  revalidatePath(`/documents/${documentId}`);
+  revalidatePath(`/projects/${doc.projectId}/documents`);
+  return { at: Date.now() };
+}
+
 export interface RescheduleRevisionState {
   error?: string;
   ok?: boolean;

@@ -7,6 +7,7 @@ import { Modal } from "@/components/modal";
 import { DocumentDetail } from "@/components/document-detail";
 import { daysBetween, documentSearchFilter } from "@/lib/documents";
 import { loadPackageOptions } from "@/lib/server/package-options";
+import { loadDocumentFieldOptions } from "@/lib/server/document-options";
 import type {
   DocumentTableRow,
   UserOption,
@@ -64,6 +65,8 @@ export default async function DocumentsPage({
     : [[], []];
 
   const packages = canManage ? await loadPackageOptions(user.organizationId) : [];
+  // Listas dos campos editáveis na linha (disciplina, empresa, responsável).
+  const fields = canManage ? await loadDocumentFieldOptions(user.organizationId) : null;
 
   const now = new Date();
   const stuck = documents.filter((d) => {
@@ -125,8 +128,19 @@ export default async function DocumentsPage({
           <DocumentTable
             documents={documents}
             showProject
-            quickAdd={canManage ? { projects, packages, disciplines } : undefined}
+            quickAdd={
+              canManage
+                ? {
+                    projects,
+                    packages,
+                    disciplines,
+                    designFirms: fields?.designFirms,
+                    people: fields?.people,
+                  }
+                : undefined
+            }
             canDelete={canManage}
+            edit={fields ?? undefined}
             analysisCodes={await loadBatchAnalysisCodes(user)}
           />
         )}

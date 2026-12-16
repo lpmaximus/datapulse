@@ -636,6 +636,16 @@ export interface DocumentTableRow {
   revisions: RevisionRow[];
 }
 
+/**
+ * Listas dos campos de cadastro do documento (disciplina, empresa,
+ * responsável), usadas na edição direto na lista e na linha de cadastro.
+ */
+export interface DocumentFieldOptions {
+  disciplines: { id: string; tag: string }[];
+  designFirms: { id: string; name: string }[];
+  people: { id: string; name: string }[];
+}
+
 export interface DocumentTransitionRow {
   id: string;
   action: DocumentActionValue;

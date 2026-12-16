@@ -55,6 +55,9 @@ export interface DocumentQuickAddConfig {
   /** Pacotes de revisão (Tarefas) onde o documento pode ser emitido — obrigatório escolher um. */
   packages: PackageOption[];
   disciplines: DisciplineRow[];
+  /** Empresas (projetistas) e pessoas dos campos novos da linha. */
+  designFirms?: { id: string; name: string }[];
+  people?: { id: string; name: string }[];
 }
 
 /**
@@ -75,6 +78,8 @@ function DocumentEntryRow({
   projects,
   packages,
   disciplines,
+  designFirms = [],
+  people = [],
   showProject,
   onClose,
 }: DocumentQuickAddConfig & { showProject: boolean; onClose: () => void }) {
@@ -155,6 +160,16 @@ function DocumentEntryRow({
         ) : null}
 
         <EntryCell>
+          <input
+            form={formId}
+            name="type"
+            aria-label="Tipo do documento"
+            placeholder="Tipo"
+            className={cellInput}
+          />
+        </EntryCell>
+
+        <EntryCell>
           <select form={formId} name="disciplineId" defaultValue="" aria-label="Disciplina" className={cellInput}>
             <option value="">—</option>
             {disciplines.map((d) => (
@@ -210,15 +225,29 @@ function DocumentEntryRow({
 
         <EntryBlank />
         <EntryBlank />
+
         <EntryCell>
-          <PackageSelect
-            form={formId}
-            packages={packages}
-            showProject={showProject}
-            className={cellInput}
-            required={false}
-          />
+          <select form={formId} name="designFirmId" defaultValue="" aria-label="Empresa (projetista)" className={cellInput}>
+            <option value="">Empresa…</option>
+            {designFirms.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </select>
         </EntryCell>
+
+        <EntryCell>
+          <select form={formId} name="responsibleId" defaultValue="" aria-label="Responsável" className={cellInput}>
+            <option value="">Responsável…</option>
+            {people.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </EntryCell>
+
         <EntryBlank />
 
         <EntryCell>
@@ -232,7 +261,23 @@ function DocumentEntryRow({
         </EntryCell>
         <EntryCell />
       </tr>
-      <EntryActions formId={formId} pending={pending} onCancel={onClose} />
+      <EntryActions
+        formId={formId}
+        pending={pending}
+        onCancel={onClose}
+        extra={
+          <label className="flex items-center gap-1.5 text-xs text-ink-soft">
+            Pacote
+            <PackageSelect
+              form={formId}
+              packages={packages}
+              showProject={showProject}
+              className="h-8 rounded-md border border-line bg-surface px-2 text-sm text-ink"
+              required={false}
+            />
+          </label>
+        }
+      />
       <EntryFeedback error={state.error} />
     </>
   );
