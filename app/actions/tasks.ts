@@ -416,8 +416,8 @@ export interface DeleteResult {
 /**
  * Exclui uma tarefa/marco. Impedimentos, sinais, histórico de prazo e pontuação
  * do DRI dela vão junto (é o que o banco faz em cascata); solicitações ligadas
- * a ela continuam, só desvinculadas, e as tarefas filhas de um marco ficam sem
- * marco. Se era filha, o marco de origem é recalculado.
+ * a ela continuam, só desvinculadas; documentos vinculados no cronograma ficam
+ * sem atividade; as filhas sobem um nível. Se era filha, o pai é recalculado.
  */
 export async function deleteTask(formData: FormData): Promise<DeleteResult> {
   const me = await requireRole(["ADMIN", "MANAGER"]);
@@ -448,10 +448,16 @@ export async function deleteTask(formData: FormData): Promise<DeleteResult> {
     }
   }
 
-  await prisma.milestone.delete({ where: { id: task.id } });
+  // As filhas sobem um nível (ficam com o pai da linha excluída), como no
+  // cronograma; numa linha de 1º nível isso é o mesmo que ficar sem marco.
+  await prisma.$transaction([
+    prisma.milestone.updateMany({ where: { parentId: task.id }, data: { parentId: task.parentId } }),
+    prisma.milestone.delete({ where: { id: task.id } }),
+  ]);
   if (task.parentId) await recomputeRollup(task.parentId);
   await recalculateProjectDRI(task.projectId);
 
   revalidateTask(task.projectId);
+  revalidatePath(`/projects/${task.projectId}/cronograma`);
   return { ok: true };
 }
