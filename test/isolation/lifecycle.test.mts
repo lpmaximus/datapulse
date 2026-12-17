@@ -250,21 +250,13 @@ test("ciclo de vida completo: A com ciclo interno → comentada → B → aprova
   assert.equal(R00.internalReview, false);
   assert.equal((await rev(B.id))!.status, "SUPERSEDED");
 
-  // Não vai para análise: é entregue, com PDF + original e o tipo do cliente.
+  // Não vai para análise: é entregue, com o PDF (original opcional) e o tipo do cliente.
   as(p1);
   assert.match((await docs.submitRevision({}, fd({ revisionId: R00.id, packageId: pack.id }))).error ?? "", /Entregar ao cliente/);
   const ifc = await prisma.issueType.findUniqueOrThrow({ where: { clientId_code: { clientId: client.id, code: "IFC" } } });
   assert.match((await docs.deliverRevision({}, fd({ revisionId: R00.id, issueTypeId: ifc.id }))).error ?? "", /PDF/);
   await attachIssue(R00.id, 0);
-  assert.match((await docs.deliverRevision({}, fd({ revisionId: R00.id, issueTypeId: ifc.id }))).error ?? "", /original/);
-  await prisma.projectFile.create({
-    data: {
-      organizationId: org.id, projectId: project.id, title: "DES-001 R00 — original", kind: "Arquivo original",
-      pathname: `projetos/${project.id}/rev-${R00.id}-original-des.dwg`, fileName: "des.dwg",
-      contentType: "application/octet-stream", sizeBytes: 10, sha256: sha("dwg"),
-      revisionId: R00.id, revisionRole: "ORIGINAL", revisionRound: 0,
-    },
-  });
+  // O arquivo original (DWG ou outro) é opcional: a entrega segue só com o PDF.
   assert.deepEqual(await docs.deliverRevision({}, fd({ revisionId: R00.id, issueTypeId: ifc.id })), { ok: true });
   const r00 = (await rev(R00.id))!;
   assert.equal(r00.status, "APPROVED");

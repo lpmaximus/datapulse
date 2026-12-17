@@ -358,15 +358,17 @@ export function modeNeedsReason(mode: NewRevisionMode): boolean {
   return mode === "REOPEN" || mode === "REACTIVATE";
 }
 
-/** Erro ao entregar a emissão final direta, ou null. */
+/**
+ * Erro ao entregar a emissão final direta, ou null. O PDF é obrigatório; o
+ * arquivo original (DWG ou outro) é opcional — pode ser anexado, mas não trava a entrega.
+ */
 export function deliverError(
   r: { status: string; directIssue: boolean },
   a: CycleActor,
-  input: { hasPdf: boolean; hasOriginal: boolean },
+  input: { hasPdf: boolean },
 ): string | null {
   if (a.isExecutive || !(a.isManager || a.isResponsible)) return "Só o projetista do documento ou o gerente entregam a emissão final.";
   if (!r.directIssue || r.status !== "DRAFT") return "Esta revisão não é uma emissão final pendente de entrega.";
   if (!input.hasPdf) return "Anexe o PDF da emissão final.";
-  if (!input.hasOriginal) return "Anexe o arquivo original (DWG ou outro): a versão aprovada vai completa pelo sistema.";
   return null;
 }

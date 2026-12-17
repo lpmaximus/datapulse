@@ -770,7 +770,7 @@ export async function DocumentDetail({
                   <DeliverRevisionForm
                     revisionId={deliverRev.id}
                     issueTypes={issueTypeOptions}
-                    ready={issueFiles[deliverRev.id]?.file != null && originalFiles[deliverRev.id]?.file != null}
+                    ready={issueFiles[deliverRev.id]?.file != null}
                   />
                 ) : (
                   <p className="text-sm text-ink-soft">Aguardando o projetista entregar a emissão final.</p>

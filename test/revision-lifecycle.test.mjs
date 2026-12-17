@@ -195,14 +195,13 @@ test("depois da aprovação: emissão direta (R00); entregue → reabertura; can
   assert.equal(modeNeedsReason("DIRECT"), false);
 });
 
-test("entrega da emissão final: projetista/gerente, com PDF e original", () => {
+test("entrega da emissão final: projetista/gerente, com PDF (original opcional)", () => {
   const r = { status: "DRAFT", directIssue: true };
   const a = { userId: "p1", isManager: false, isResponsible: true };
-  assert.equal(deliverError(r, a, { hasPdf: true, hasOriginal: true }), null);
-  assert.match(deliverError(r, a, { hasPdf: false, hasOriginal: true }), /PDF/);
-  assert.match(deliverError(r, a, { hasPdf: true, hasOriginal: false }), /original/);
-  assert.match(deliverError({ ...r, directIssue: false }, a, { hasPdf: true, hasOriginal: true }), /não é uma emissão final/);
-  assert.match(deliverError(r, { userId: "x", isManager: false, isResponsible: false }, { hasPdf: true, hasOriginal: true }), /Só o projetista/);
+  assert.equal(deliverError(r, a, { hasPdf: true }), null);
+  assert.match(deliverError(r, a, { hasPdf: false }), /PDF/);
+  assert.match(deliverError({ ...r, directIssue: false }, a, { hasPdf: true }), /não é uma emissão final/);
+  assert.match(deliverError(r, { userId: "x", isManager: false, isResponsible: false }, { hasPdf: true }), /Só o projetista/);
 });
 
 import { waiveCycleError } from "../lib/revision-lifecycle.ts";
