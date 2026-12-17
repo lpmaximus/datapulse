@@ -31,3 +31,17 @@ test("eventos de trâmite continuam valendo como piso", () => {
   );
   assert.equal(floor?.toISOString(), delegated.toISOString());
 });
+
+test("eventos do ciclo interno não barram envio passado (projeto lançado em andamento)", () => {
+  const floor = submissionFloor(
+    [
+      { action: "CREATED", createdAt: now },
+      { action: "SELF_REVIEW_STARTED", createdAt: now },
+      { action: "SENT_TO_VERIFICATION", createdAt: now },
+      { action: "INTERNAL_CYCLE_WAIVED", createdAt: now },
+    ],
+    null,
+  );
+  assert.equal(floor, null);
+  assert.ok("at" in resolveActionDate("2026-03-10", now, floor));
+});
