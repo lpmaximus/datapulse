@@ -21,9 +21,11 @@ export function formatDateTime(value: Date | string | null | undefined): string 
   if (!value) return "—";
   const d = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(d.getTime())) return "—";
+  // Fuso fixo: o servidor (Vercel) roda em UTC e mostraria 3 h adiantado.
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short",
+    timeZone: "America/Sao_Paulo",
   }).format(d);
 }
 
