@@ -1653,7 +1653,7 @@ export async function updateRevisionDates(formData: FormData): Promise<void> {
 /**
  * Entrega a emissão final direta ao cliente (R00 ou numérica depois da
  * aprovação): sem análise, sem ciclo interno e sem trava; exige o PDF e o
- * arquivo original e o tipo de emissão do cliente. Nada por e-mail: o cliente
+ * tipo de emissão do cliente (o arquivo original é opcional). Nada por e-mail: o cliente
  * recebe no sistema. A revisão fica como aprovada (versão final).
  */
 export async function deliverRevision(_prev: TransitionState, formData: FormData): Promise<TransitionState> {
@@ -1701,7 +1701,6 @@ export async function deliverRevision(_prev: TransitionState, formData: FormData
     },
     {
       hasPdf: files.some((f) => f.revisionRole === "ISSUE" && f.revisionRound === revision.fileVersion),
-      hasOriginal: files.some((f) => f.revisionRole === "ORIGINAL"),
     },
   );
   if (err) return { error: err };

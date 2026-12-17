@@ -290,7 +290,7 @@ export function NewRevisionForm({
       {mode !== "NORMAL" && modes.length === 1 ? <p className="text-sm font-medium text-ink">{MODE_LABEL[mode]}</p> : null}
       {mode === "DIRECT" ? (
         <p className="text-xs text-ink-soft">
-          Depois da aprovação do cliente, a emissão vai direto: sem verificação e sem trava. Anexe o PDF e o arquivo original e
+          Depois da aprovação do cliente, a emissão vai direto: sem verificação e sem trava. Anexe o PDF (o arquivo original é opcional) e
           entregue ao cliente pelo sistema.
         </p>
       ) : null}
@@ -436,7 +436,7 @@ export function DeliverRevisionForm({
       <Field label="Observação (opcional)">
         <textarea name="comment" rows={2} className={inputClass} />
       </Field>
-      {!ready ? <p className="text-[13px] text-ink-soft">Anexe o PDF (lista de revisões) e o arquivo original para entregar.</p> : null}
+      {!ready ? <p className="text-[13px] text-ink-soft">Anexe o PDF (lista de revisões) para entregar.</p> : null}
       <Feedback state={state} okText="Emissão final entregue ao cliente." />
       <Submit label="Entregar ao cliente" pendingLabel="Entregando…" />
     </form>
