@@ -15,6 +15,7 @@ import {
   selfReviewStartError,
   sendToVerificationError,
   verifierOpinionError,
+  waiveCycleError,
   type CycleActor,
   type InternalStage,
 } from "@/lib/revision-lifecycle";
@@ -270,6 +271,43 @@ export async function giveVerifierOpinion(_prev: CycleState, fd: FormData): Prom
         actorName: me.name,
         comment: comment || null,
         createdAt: now,
+      },
+    }),
+  ]);
+  await recalculateProjectDRI(r.document.projectId);
+  done(r);
+  return { ok: true };
+}
+
+/**
+ * Gerente dispensa o ciclo interno de uma revisão que já está nele (ex.: projeto
+ * em andamento lançado depois da revisão criada). A revisão passa a seguir sem
+ * autorrevisão/verificação e pode ser enviada ao cliente. Fica no histórico.
+ */
+export async function waiveInternalCycle(_prev: CycleState, fd: FormData): Promise<CycleState> {
+  const me = await requireWriter();
+  const r = await load(me, str(fd, "revisionId"));
+  if (!r) return { error: "Revisão não encontrada." };
+  if (!isProjectWritable(r.document.project.status)) return { error: READONLY_MESSAGE };
+  const reason = str(fd, "reason");
+  const err = waiveCycleError(cycle(r), actorOf(me, r), reason);
+  if (err) return { error: err };
+  await prisma.$transaction([
+    prisma.documentRevision.update({
+      where: { id: r.id },
+      data: { internalReview: false, internalStage: null },
+    }),
+    prisma.documentTransition.create({
+      data: {
+        revisionId: r.id,
+        action: "INTERNAL_CYCLE_WAIVED",
+        fromStatus: "DRAFT",
+        toStatus: "DRAFT",
+        round: r.internalRound,
+        actorId: me.id,
+        actorName: me.name,
+        comment: reason.slice(0, 500),
+        createdAt: new Date(),
       },
     }),
   ]);

@@ -1201,6 +1201,8 @@ enum DocumentAction {
   VERIFICATION_APPROVED
   /// ...ou reprova (volta à autorrevisão).
   VERIFICATION_REJECTED
+  /// Gerente dispensa o ciclo interno da revisão (com motivo): vai ao cliente sem verificação.
+  INTERNAL_CYCLE_WAIVED
   /// Emissão final direta entregue ao cliente no sistema (PDF + original).
   DELIVERED
   /// Nova revisão aberta por reabertura do cliente (ou reativação do cancelado).

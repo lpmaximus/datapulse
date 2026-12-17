@@ -84,7 +84,7 @@ import {
   suggestRevision,
   type InternalStage,
 } from "@/lib/revision-lifecycle";
-import { StartSelfReviewForm, SendToVerificationForm, VerifierOpinionForm } from "@/components/internal-review";
+import { StartSelfReviewForm, SendToVerificationForm, VerifierOpinionForm, WaiveCycleForm } from "@/components/internal-review";
 import { OriginBreakdown } from "@/components/origin-breakdown";
 
 const REVISION_SELECT = {
@@ -722,6 +722,10 @@ export async function DocumentDetail({
                       Com {cycleRev.verifierName ?? "o verificador"} para a verificação independente.
                     </p>
                   )
+                ) : null}
+
+                {canManageProjects(user) && writable && user.role !== "EXECUTIVE" && cycleStage !== "VERIFIED" ? (
+                  <WaiveCycleForm revisionId={cycleRev.id} />
                 ) : null}
 
                 {cycleStage === "VERIFIED" ? (

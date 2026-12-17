@@ -280,6 +280,15 @@ export function verifierOpinionError(
   return null;
 }
 
+/** Erro ao dispensar o ciclo interno da revisão (só o gerente, com motivo), ou null. */
+export function waiveCycleError(r: CycleRevision, a: CycleActor, reason: string): string | null {
+  if (a.isExecutive || !a.isManager) return "Só o gerente dispensa o ciclo interno.";
+  if (!inInternalCycle(r)) return "Esta revisão não está no ciclo interno.";
+  if (r.internalStage === "VERIFIED") return "A revisão já está verificada e pronta para o cliente.";
+  if (!reason.trim()) return "Informe o motivo da dispensa.";
+  return null;
+}
+
 // Checklist da autorrevisão --------------------------------------------------
 
 export const MAX_CHECKLIST_ITEMS = 40;
