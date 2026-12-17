@@ -94,7 +94,7 @@ export default async function ReportsPage() {
         <SectionTitle hint="Abrem em PDF, com os dados do momento e só do que você enxerga.">
           Relatórios em PDF
         </SectionTitle>
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Card>
             <p className="text-sm font-medium">Carteira</p>
             <p className="mt-1 text-sm text-ink-soft">
@@ -123,6 +123,39 @@ export default async function ReportsPage() {
               Protocolo de uma emissão: documentos, pareceres, tempo parado em análise e trâmite
               completo. Abra o pacote em Documentos e use o botão &quot;Ficha PDF&quot;.
             </p>
+          </Card>
+          <Card>
+            <p className="text-sm font-medium">Demandas por membro</p>
+            <p className="mt-1 text-sm text-ink-soft">
+              Por pessoa: projeto, pacote e documentos, separados em fluxo aberto e fechado, com
+              situação (atrasado ou em dia) e dias de atraso.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium">
+              <a
+                href="/api/reports/members"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-accent hover:underline"
+              >
+                <FileDown size={15} /> Todos
+              </a>
+              <a
+                href="/api/reports/members?flow=open"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-accent hover:underline"
+              >
+                <FileDown size={15} /> Só abertos
+              </a>
+              <a
+                href="/api/reports/members?flow=closed"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-accent hover:underline"
+              >
+                <FileDown size={15} /> Só fechados
+              </a>
+            </div>
           </Card>
         </div>
       </div>
