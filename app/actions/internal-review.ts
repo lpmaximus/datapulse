@@ -6,6 +6,7 @@ import { canManageProjects, requireRole, requireWriter } from "@/lib/authz";
 import type { SessionUser } from "@/lib/session";
 import { isProjectWritable, READONLY_MESSAGE } from "@/lib/tasks";
 import { canSeeProject } from "@/lib/server/project-access";
+import { resolveActionDate } from "@/lib/documents";
 import { recalculateProjectDRI } from "@/lib/server/dri-service";
 import { blockersForRelease, blockersForVerification } from "@/lib/markups";
 import {
@@ -292,6 +293,9 @@ export async function waiveInternalCycle(_prev: CycleState, fd: FormData): Promi
   const reason = str(fd, "reason");
   const err = waiveCycleError(cycle(r), actorOf(me, r), reason);
   if (err) return { error: err };
+  // Data da dispensa: hoje, ou uma data passada informada (projeto lançado em andamento).
+  const when = resolveActionDate(str(fd, "occurredAt"), new Date(), null);
+  if ("error" in when) return { error: when.error };
   await prisma.$transaction([
     prisma.documentRevision.update({
       where: { id: r.id },
@@ -307,7 +311,7 @@ export async function waiveInternalCycle(_prev: CycleState, fd: FormData): Promi
         actorId: me.id,
         actorName: me.name,
         comment: reason.slice(0, 500),
-        createdAt: new Date(),
+        createdAt: when.at,
       },
     }),
   ]);

@@ -757,9 +757,23 @@ export function submissionFloor(
   return times.length ? new Date(Math.max(...times)) : null;
 }
 
-/** Evento que marca o cadastro da revisão no sistema, não um passo do trâmite. */
+/**
+ * Evento que marca o cadastro da revisão no sistema, ou um passo do ciclo
+ * interno da projetista (autorrevisão, verificação, dispensa) — não um passo do
+ * trâmite com o cliente. Nenhum dos dois barra um envio com data passada, e
+ * ambos recuam junto com ele para o histórico não inverter.
+ */
 export function isRegistrationEvent(action: DocumentAction): boolean {
-  return action === "CREATED" || action === "REVISED" || action === "REOPENED";
+  return (
+    action === "CREATED" ||
+    action === "REVISED" ||
+    action === "REOPENED" ||
+    action === "SELF_REVIEW_STARTED" ||
+    action === "SENT_TO_VERIFICATION" ||
+    action === "VERIFICATION_APPROVED" ||
+    action === "VERIFICATION_REJECTED" ||
+    action === "INTERNAL_CYCLE_WAIVED"
+  );
 }
 
 /** Parecer do analista: o evento que marca o retorno da revisão ao emissor. */

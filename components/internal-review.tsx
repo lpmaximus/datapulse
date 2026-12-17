@@ -159,6 +159,9 @@ export function WaiveCycleForm({ revisionId }: { revisionId: string }) {
       >
         <textarea name="reason" rows={2} required className={inputClass} placeholder="Ex.: projeto já em andamento ao ser lançado no sistema." />
       </Field>
+      <Field label="Data da dispensa" hint="Vazio = hoje. Pode ser uma data passada, para projeto já em andamento.">
+        <input type="date" name="occurredAt" className={inputClass} />
+      </Field>
       <Submit label="Dispensar ciclo interno" pending="Dispensando…" variant="danger" />
       <Feedback state={state} />
     </form>
