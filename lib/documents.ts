@@ -37,6 +37,7 @@ export type DocumentAction =
   | "SENT_TO_VERIFICATION"
   | "VERIFICATION_APPROVED"
   | "VERIFICATION_REJECTED"
+  | "INTERNAL_CYCLE_WAIVED"
   | "DELIVERED"
   | "REOPENED";
 
@@ -72,6 +73,7 @@ export const ACTION_LABEL: Record<DocumentAction, string> = {
   SENT_TO_VERIFICATION: "Enviado para verificação interna",
   VERIFICATION_APPROVED: "Parecer do revisor: aprovado",
   VERIFICATION_REJECTED: "Parecer do revisor: reprovado",
+  INTERNAL_CYCLE_WAIVED: "Ciclo interno dispensado pelo gerente",
   DELIVERED: "Emissão final entregue ao cliente",
   REOPENED: "Reaberta (nova revisão)",
 };
@@ -167,6 +169,7 @@ const ACTION_TO_STATUS: Record<DocumentAction, DocumentStatus> = {
   SENT_TO_VERIFICATION: "DRAFT",
   VERIFICATION_APPROVED: "DRAFT",
   VERIFICATION_REJECTED: "DRAFT",
+  INTERNAL_CYCLE_WAIVED: "DRAFT",
   // Emissão final direta (após a aprovação do cliente): entregue = final.
   DELIVERED: "APPROVED",
   REOPENED: "DRAFT",

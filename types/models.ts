@@ -438,6 +438,7 @@ export type DocumentActionValue =
   | "SENT_TO_VERIFICATION"
   | "VERIFICATION_APPROVED"
   | "VERIFICATION_REJECTED"
+  | "INTERNAL_CYCLE_WAIVED"
   | "DELIVERED"
   | "REOPENED";
 export type SignalRequestStatusValue = "PENDING" | "ANSWERED" | "DISMISSED" | "EXPIRED";

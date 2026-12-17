@@ -6,6 +6,7 @@ import {
   giveVerifierOpinion,
   sendToVerification,
   startSelfReview,
+  waiveInternalCycle,
   type CycleState,
 } from "@/app/actions/internal-review";
 import { Button, Field, inputClass } from "@/components/ui";
@@ -142,6 +143,23 @@ export function VerifierOpinionForm({ revisionId, blockers }: { revisionId: stri
           Reprovar (volta ao projetista)
         </button>
       </div>
+      <Feedback state={state} />
+    </form>
+  );
+}
+
+export function WaiveCycleForm({ revisionId }: { revisionId: string }) {
+  const [state, action] = useActionState<CycleState, FormData>(waiveInternalCycle, {});
+  return (
+    <form action={action} className="space-y-2 border-t border-line pt-3">
+      <input type="hidden" name="revisionId" value={revisionId} />
+      <Field
+        label="Dispensar ciclo interno (gerente)"
+        hint="A revisão segue sem autorrevisão e sem verificação e pode ser enviada ao cliente. O motivo fica no histórico."
+      >
+        <textarea name="reason" rows={2} required className={inputClass} placeholder="Ex.: projeto já em andamento ao ser lançado no sistema." />
+      </Field>
+      <Submit label="Dispensar ciclo interno" pending="Dispensando…" variant="danger" />
       <Feedback state={state} />
     </form>
   );

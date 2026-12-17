@@ -204,3 +204,17 @@ test("entrega da emissão final: projetista/gerente, com PDF e original", () => 
   assert.match(deliverError({ ...r, directIssue: false }, a, { hasPdf: true, hasOriginal: true }), /não é uma emissão final/);
   assert.match(deliverError(r, { userId: "x", isManager: false, isResponsible: false }, { hasPdf: true, hasOriginal: true }), /Só o projetista/);
 });
+
+import { waiveCycleError } from "../lib/revision-lifecycle.ts";
+
+test("dispensar ciclo interno: só gerente, com motivo, revisão no ciclo e ainda não verificada", () => {
+  const manager = { userId: "m", isManager: true, isResponsible: false };
+  const p1 = { userId: "p1", isManager: false, isResponsible: true };
+  const inCycle = { status: "DRAFT", internalReview: true, internalStage: "VERIFICATION" };
+  assert.equal(waiveCycleError(inCycle, manager, "projeto em andamento"), null);
+  assert.match(waiveCycleError(inCycle, p1, "x"), /gerente/);
+  assert.match(waiveCycleError(inCycle, { ...manager, isExecutive: true }, "x"), /gerente/);
+  assert.match(waiveCycleError(inCycle, manager, "  "), /motivo/);
+  assert.match(waiveCycleError({ ...inCycle, internalReview: false }, manager, "x"), /não está no ciclo/);
+  assert.match(waiveCycleError({ ...inCycle, internalStage: "VERIFIED" }, manager, "x"), /já está verificada/);
+});
